@@ -27,6 +27,7 @@ import {
 } from "recharts"
 import { Activity, ArrowUpRight, ShoppingBag, CreditCard, Truck, Receipt, DollarSign, Store, UserCheck, Package, UserCircle, Clock, CheckCircle, Plus, XCircle, Percent } from "lucide-react"
 import { adminAPI } from "@food/api"
+import DietvalaPointDashboard from "./DietvalaPointDashboard"
 const debugLog = () => {}
 const debugError = () => {}
 
@@ -667,6 +668,9 @@ export default function AdminHome() {
             </Card>
           </div>
         </div>
+      </div>
+      <div>
+        <DietvalaPointDashboard period={selectedPeriod} zoneId={selectedZone} />
       </div>
     </div>
   )

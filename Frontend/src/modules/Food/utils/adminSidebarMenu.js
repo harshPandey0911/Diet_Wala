@@ -34,6 +34,7 @@ export const adminSidebarMenu = [
       { label: "Payment Failed", path: "/admin/food/orders/payment-failed" },
       { label: "Refunded", path: "/admin/food/orders/refunded" },
       { label: "Offline Payments", path: "/admin/food/orders/offline-payments" },
+      { label: "Dietvala Point Orders", path: "/admin/food/orders/dietvala-point" },
     ],
   },
   {
@@ -117,6 +118,7 @@ export const adminSidebarMenu = [
           { label: "Payment Failed", path: "/admin/food/orders/payment-failed" },
           { label: "Refunded", path: "/admin/food/orders/refunded" },
           { label: "Offline Payments", path: "/admin/food/orders/offline-payments" },
+          { label: "Dietvala Point Orders", path: "/admin/food/orders/dietvala-point" },
         ],
       },
       {

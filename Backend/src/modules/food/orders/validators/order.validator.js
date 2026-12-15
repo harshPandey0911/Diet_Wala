@@ -39,6 +39,7 @@ const pricingSchema = z.object({
     deliveryFee: z.number().min(0).optional(),
     platformFee: z.number().min(0).optional(),
     discount: z.number().min(0).optional(),
+    pointsDiscount: z.number().min(0).optional(),
     total: z.number().min(0),
     currency: z.string().optional()
 });
@@ -60,6 +61,8 @@ export function validateCalculateOrderDto(body) {
         deliveryAddressId: z.string().nullable().optional(),
         zoneId: z.string().nullable().optional(),
         couponCode: z.string().nullable().optional(),
+        // Dietvala points opt-in (> 0 = pay the whole bill with points); the server decides the actual points.
+        redeemPoints: z.coerce.number().min(0).nullable().optional(),
         deliveryFleet: z.string().nullable().optional()
     });
     const result = schema.safeParse(body);
@@ -83,6 +86,7 @@ export function validateCreateOrderDto(body) {
         customerAlternatePhone: z.string().max(30).optional(),
         pricing: pricingSchema,
         deliveryFleet: z.string().optional(),
+        redeemPoints: z.coerce.number().min(0).nullable().optional(),
         note: z.string().optional(),
         restaurantNote: z.string().optional(),
         sendCutlery: z.boolean().optional(),

@@ -38,6 +38,7 @@ const statusConfig = {
   "payment-failed": { title: "Payment Failed Orders", color: "red", icon: Package },
   "refunded": { title: "Refunded Orders", color: "sky", icon: Package },
   "offline-payments": { title: "Offline Payments", color: "slate", icon: Package },
+  "dietvala-point": { title: "Dietvala Point Orders", color: "emerald", icon: Package },
 }
 
 export default function OrdersPage({ statusKey = "all" }) {
@@ -321,8 +322,9 @@ export default function OrdersPage({ statusKey = "all" }) {
       const params = {
         page: 1,
         limit: 5000,
+        loyalty: statusKey === "dietvala-point" ? "points" : undefined,
         status:
-          statusKey === "all"
+          statusKey === "all" || statusKey === "dietvala-point"
             ? undefined
             : statusKey === "restaurant-cancelled"
               ? "cancelled"

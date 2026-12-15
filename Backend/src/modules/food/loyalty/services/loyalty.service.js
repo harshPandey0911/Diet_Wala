@@ -139,15 +139,19 @@ export async function creditPointsForOrder({ userId, orderId, orderRefId, orderS
 // ----- Redeeming points (used during checkout) -----
 
 /**
- * Works out how many points can actually be redeemed against an order, clamped
- * by the user's balance, the admin's minimum-to-redeem rule, and the
- * max-percent-of-order-value cap. Pure calculation — does not touch the ledger.
- * Used by both the checkout pricing preview and order creation, so the two
- * always agree on the same numbers.
+ * Dietvala points are all-or-nothing: they can only be used when they pay the WHOLE bill
+ * (food + taxes + fees - coupon). Partial redemption (e.g. taking Rs 20 off a Rs 100 order)
+ * is not allowed, so the old "max % of order" cap no longer applies.
+ *
+ * `billAmount` is the full amount the customer would otherwise pay. `requestedPoints` only
+ * signals intent (> 0 = "pay with points"); the points actually taken are exactly what the bill
+ * needs. Pure calculation - does not touch the ledger. Used by both the checkout pricing preview
+ * and order creation, so the two always agree on the same numbers.
  */
-export async function computePointsRedemption(userId, orderSubtotal, requestedPoints) {
+export async function computePointsRedemption(userId, billAmount, requestedPoints) {
     const settings = await getLoyaltySettings();
     const requested = Math.max(0, Math.floor(Number(requestedPoints) || 0));
+    const rate = Number(settings.pointsPerRupeeRedemption) || 1;
 
     const base = {
         pointsToRedeem: 0,
@@ -155,6 +159,7 @@ export async function computePointsRedemption(userId, orderSubtotal, requestedPo
         ratePerPoint: settings.pointsPerRupeeRedemption ? round2(1 / settings.pointsPerRupeeRedemption) : 0,
         balance: 0,
         maxRedeemablePoints: 0,
+        requiredPoints: 0,
         reason: null
     };
 
@@ -169,23 +174,23 @@ export async function computePointsRedemption(userId, orderSubtotal, requestedPo
         return base;
     }
 
-    const subtotal = Math.max(0, Number(orderSubtotal) || 0);
-    const maxDiscountAllowed = round2((subtotal * Number(settings.maxRedeemPercentPerOrder || 0)) / 100);
-    const maxPointsFromOrderCap = Math.floor(maxDiscountAllowed * Number(settings.pointsPerRupeeRedemption || 1));
-
-    const maxRedeemablePoints = Math.max(0, Math.min(balance, maxPointsFromOrderCap));
-    base.maxRedeemablePoints = maxRedeemablePoints;
-
-    const pointsToRedeem = Math.min(requested, maxRedeemablePoints);
-    base.pointsToRedeem = pointsToRedeem;
-    base.discountAmount = round2(pointsToRedeem / Number(settings.pointsPerRupeeRedemption || 1));
-
-    if (pointsToRedeem < requested) {
-        base.reason = pointsToRedeem === 0
-            ? 'Points cannot be redeemed on this order.'
-            : `Only ${pointsToRedeem} points could be applied (order/points limit).`;
+    const bill = round2(Math.max(0, Number(billAmount) || 0));
+    if (bill <= 0) {
+        base.reason = 'Nothing to pay with points on this order.';
+        return base;
     }
 
+    const requiredPoints = Math.ceil(bill * rate);
+    base.requiredPoints = requiredPoints;
+
+    if (balance < requiredPoints) {
+        base.reason = `Points can only be used to pay the full bill. This order needs ${requiredPoints} points (\u20b9${bill.toFixed(2)}); you have ${balance}.`;
+        return base;
+    }
+
+    base.maxRedeemablePoints = requiredPoints;
+    base.pointsToRedeem = requiredPoints;
+    base.discountAmount = bill; // the whole bill, so the customer pays exactly 0
     return base;
 }
 
@@ -195,8 +200,8 @@ export async function computePointsRedemption(userId, orderSubtotal, requestedPo
  * amount the client displayed — mirrors how wallet payments are deducted for
  * orders (see userWalletService.deductWalletBalance).
  */
-export async function redeemPointsForOrder({ userId, orderId, orderRefId, orderSubtotal, requestedPoints }) {
-    const redemption = await computePointsRedemption(userId, orderSubtotal, requestedPoints);
+export async function redeemPointsForOrder({ userId, orderId, orderRefId, billAmount, requestedPoints }) {
+    const redemption = await computePointsRedemption(userId, billAmount, requestedPoints);
     if (redemption.pointsToRedeem <= 0) return { pointsRedeemed: 0, discountAmount: 0 };
 
     const wallet = await ensureUserPoints(userId);

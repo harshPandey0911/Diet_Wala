@@ -2676,7 +2676,7 @@ export default function Cart() {
                           You have {loyaltySummary.balance} points
                         </p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                          Worth {RUPEE_SYMBOL}{loyaltySummary.redemptionValue} in free food
+                          Worth {RUPEE_SYMBOL}{loyaltySummary.redemptionValue} - usable only when points pay the full bill
                         </p>
                       </div>
                     </div>

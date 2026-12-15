@@ -702,7 +702,7 @@ export default function AdminSidebar({ isOpen = false, onClose, onCollapseChange
           }
           to {
             opacity: 1;
-            max-height: 500px;
+            max-height: 1200px;
             transform: translateY(0);
           }
         }

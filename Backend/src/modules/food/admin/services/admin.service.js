@@ -372,7 +372,7 @@ const DASHBOARD_DELIVERY_FEE_EXPR = {
     ]
 };
 
-const getDateRangeByPeriod = (periodRaw) => {
+export const getDateRangeByPeriod = (periodRaw) => {
     const period = String(periodRaw || 'overall').trim().toLowerCase();
     if (!period || period === 'overall' || period === 'all') return null;
 
@@ -424,6 +424,8 @@ export async function getDashboardStats(query = {}) {
             { "payment.method": { $in: ["cash", "wallet"] } },
             { "payment.status": { $in: ["paid", "authorized", "captured", "settled", "refunded"] } },
         ],
+        // Orders that used Dietvala points are reported only in the Dietvala Point dashboard.
+        'pricing.pointsDiscount': { $not: { $gt: 0 } },
     };
     if (periodRange) {
         orderMatch.createdAt = { $gte: periodRange.start, $lte: periodRange.end };

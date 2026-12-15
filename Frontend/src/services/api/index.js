@@ -335,6 +335,9 @@ export const adminAPI = {
   /** Dashboard summary stats (admin home) */
   getDashboardStats: (params = {}) =>
     adminClient.get("/food/admin/dashboard-stats", { params }),
+  /** Dietvala Point dashboard: orders where customers redeemed points (admin). params: { period, zoneId } */
+  getDietvalaPointDashboard: (params = {}) =>
+    adminClient.get("/food/admin/dietvala-points/dashboard", { params }),
   /** Live monitor: restaurants + delivery partners with locations */
   getLiveMonitorStatus: () =>
     adminClient.get("/food/admin/live-monitor/status"),

@@ -215,6 +215,21 @@ export async function createOrder(userId, dto) {
   ) {
     normalizedPricing.total = computedTotal;
   }
+  // Dietvala points are all-or-nothing: they must pay the whole bill. Settle that server-side
+  // (never trust the client's pointsDiscount/total) before any payment object is built.
+  const billBeforePoints = Math.max(0, computedTotal + (Number.isFinite(normalizedPricing.pointsDiscount) ? normalizedPricing.pointsDiscount : 0));
+  if (Number(dto.redeemPoints) > 0) {
+    const plan = await loyaltyService.computePointsRedemption(userId, billBeforePoints, dto.redeemPoints);
+    if (plan.pointsToRedeem <= 0) {
+      throw new ValidationError(plan.reason || "Dietvala points cannot pay for this order.");
+    }
+    normalizedPricing.pointsDiscount = plan.discountAmount;
+    normalizedPricing.total = 0;
+  } else if (normalizedPricing.pointsDiscount > 0) {
+    // Client claimed a points discount without asking to redeem: drop it and charge the full bill.
+    normalizedPricing.pointsDiscount = 0;
+    normalizedPricing.total = billBeforePoints;
+  }
   const isFullyCoveredByDiscount = normalizedPricing.total <= 0;
 
   const payment = {
@@ -369,7 +384,7 @@ export async function createOrder(userId, dto) {
         userId,
         orderId: order._id,
         orderRefId: order.order_id || order._id,
-        orderSubtotal: normalizedPricing.subtotal,
+        billAmount: billBeforePoints,
         requestedPoints: dto.redeemPoints,
       });
       order.loyalty.pointsRedeemed = redemption.pointsRedeemed;
@@ -1672,6 +1687,13 @@ export async function listOrdersAdmin(query) {
       { "payment.status": { $in: ["paid", "authorized", "captured", "settled", "refunded"] } },
     ],
   };
+
+  // Orders where the customer redeemed Dietvala points live in their own admin section:
+  // the regular lists exclude them, `loyalty=points` returns only them.
+  filter["pricing.pointsDiscount"] =
+    String(query.loyalty || "").trim().toLowerCase() === "points"
+      ? { $gt: 0 }
+      : { $not: { $gt: 0 } };
 
   const rawStatus =
     typeof query.status === "string" ? query.status.trim().toLowerCase() : "";

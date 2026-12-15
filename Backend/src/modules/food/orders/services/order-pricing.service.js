@@ -324,7 +324,8 @@ export async function calculateOrderPricing(userId, dto) {
   const totalBeforePoints = Math.max(0, totalBeforeDiscount - totalDiscount);
 
   // Loyalty points redemption is applied last, on top of the coupon discount.
-  const pointsRedemption = await computePointsRedemption(userId, subtotal, dto.redeemPoints);
+  // Points must pay the whole bill (all-or-nothing), so they are measured against the full bill.
+  const pointsRedemption = await computePointsRedemption(userId, totalBeforePoints, dto.redeemPoints);
   const total = Math.max(0, totalBeforePoints - pointsRedemption.discountAmount);
 
   return {
