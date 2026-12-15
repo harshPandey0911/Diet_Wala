@@ -148,6 +148,7 @@ export const adminSidebarMenu = [
       { type: "link", label: "Referral Settings", path: "/admin/food/referral-settings", icon: "Gift" },
       { type: "link", label: "Loyalty Points Settings", path: "/admin/food/loyalty-settings", icon: "Award" },
       { type: "link", label: "Loyalty Points Report", path: "/admin/food/loyalty-point/report", icon: "FileText" },
+      { type: "link", label: "Referral Network", path: "/admin/food/referral-network", icon: "Gift" },
     ],
   },
   {

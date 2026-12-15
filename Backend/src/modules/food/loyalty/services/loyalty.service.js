@@ -7,10 +7,13 @@ import { buildPaginationOptions, buildPaginatedResult } from '../../../../utils/
 
 const DEFAULT_SETTINGS = {
     pointsPerRupee: 1,
+    pointsPerOrder: 10,
     pointsPerRupeeRedemption: 10,
     minOrderValueToEarn: 0,
     minPointsToRedeem: 100,
     maxRedeemPercentPerOrder: 50,
+    referralCommissionActive: true,
+    referralPointsLevel1: 5,
     isActive: true
 };
 
@@ -26,10 +29,13 @@ export async function upsertLoyaltySettings(body = {}) {
     if (existing) {
         const $set = {};
         if (body.pointsPerRupee !== undefined) $set.pointsPerRupee = Math.max(0, Number(body.pointsPerRupee) || 0);
+        if (body.pointsPerOrder !== undefined) $set.pointsPerOrder = Math.max(0, Math.floor(Number(body.pointsPerOrder) || 0));
         if (body.pointsPerRupeeRedemption !== undefined) $set.pointsPerRupeeRedemption = Math.max(1, Number(body.pointsPerRupeeRedemption) || 1);
         if (body.minOrderValueToEarn !== undefined) $set.minOrderValueToEarn = Math.max(0, Number(body.minOrderValueToEarn) || 0);
         if (body.minPointsToRedeem !== undefined) $set.minPointsToRedeem = Math.max(0, Number(body.minPointsToRedeem) || 0);
         if (body.maxRedeemPercentPerOrder !== undefined) $set.maxRedeemPercentPerOrder = Math.min(100, Math.max(0, Number(body.maxRedeemPercentPerOrder) || 0));
+        if (body.referralCommissionActive !== undefined) $set.referralCommissionActive = Boolean(body.referralCommissionActive);
+        if (body.referralPointsLevel1 !== undefined) $set.referralPointsLevel1 = Math.max(0, Number(body.referralPointsLevel1) || 0);
         if (body.isActive !== undefined) $set.isActive = Boolean(body.isActive);
 
         if (!Object.keys($set).length) return existing.toObject();
@@ -107,14 +113,20 @@ export async function creditPointsForOrder({ userId, orderId, orderRefId, orderS
     if (!settings.isActive) return { pointsEarned: 0 };
 
     const subtotal = Number(orderSubtotal) || 0;
-    if (subtotal <= 0 || subtotal < Number(settings.minOrderValueToEarn || 0)) {
+    if (subtotal < Number(settings.minOrderValueToEarn || 0)) {
         return { pointsEarned: 0 };
     }
 
     const alreadyCredited = await FoodLoyaltyTransaction.findOne({ orderId, type: 'earn' }).lean();
     if (alreadyCredited) return { pointsEarned: alreadyCredited.points };
 
-    const pointsEarned = Math.floor(subtotal * Number(settings.pointsPerRupee || 0));
+    // Fixed points per delivered order - not tied to the amount spent. A settings document saved
+    // before this field existed has no value yet, so fall back to the default.
+    const configured = settings.pointsPerOrder;
+    const pointsEarned = Math.max(
+        0,
+        Math.floor(Number(configured === undefined || configured === null ? DEFAULT_SETTINGS.pointsPerOrder : configured) || 0)
+    );
     if (pointsEarned <= 0) return { pointsEarned: 0 };
 
     const wallet = await ensureUserPoints(userId);
@@ -130,10 +142,68 @@ export async function creditPointsForOrder({ userId, orderId, orderRefId, orderS
         balanceAfter: wallet.balance,
         description: `Points earned on order #${orderRefId || orderId}`,
         reference: String(orderRefId || orderId || ''),
-        metadata: { orderSubtotal: subtotal, pointsPerRupee: settings.pointsPerRupee }
+        metadata: { orderSubtotal: subtotal, pointsPerOrder: pointsEarned }
     });
 
     return { pointsEarned, balance: wallet.balance };
+}
+
+// ----- Referral commission (earned when a referred user's order is delivered) -----
+
+// Commission goes to the DIRECT referrer only (the customer who referred the one who ordered).
+export const REFERRAL_MAX_LEVELS = 1;
+
+/** Fixed points per delivered order for each commission level, from the admin settings (with defaults). */
+export function getReferralLevelPoints(settings = {}) {
+    const pick = (v, d) => (v === undefined || v === null ? d : Math.max(0, Number(v) || 0));
+    return [pick(settings.referralPointsLevel1, DEFAULT_SETTINGS.referralPointsLevel1)];
+}
+
+/**
+ * Credits the DIRECT referrer of the user whose order was just delivered with the fixed referral points. Idempotent per
+ * (referrer, order): safe to call twice for the same order.
+ */
+export async function creditReferralPointsForOrder({ orderUserId, orderId, orderRefId }) {
+    const settings = await getLoyaltySettings();
+    if (!settings.isActive || settings.referralCommissionActive === false) return { credited: [] };
+
+    const perLevel = getReferralLevelPoints(settings);
+    const credited = [];
+    const seen = new Set([String(orderUserId)]);
+    let currentId = orderUserId;
+
+    for (let level = 1; level <= REFERRAL_MAX_LEVELS; level += 1) {
+        const current = await FoodUser.findById(currentId).select('referredBy').lean();
+        const referrerId = current?.referredBy;
+        if (!referrerId || seen.has(String(referrerId))) break;
+        seen.add(String(referrerId));
+
+        const points = Math.floor(perLevel[level - 1] || 0);
+        if (points > 0) {
+            const already = await FoodLoyaltyTransaction.findOne({ orderId, userId: referrerId, type: 'referral_earn' }).lean();
+            if (!already) {
+                const wallet = await ensureUserPoints(referrerId);
+                wallet.balance = Number(wallet.balance || 0) + points;
+                wallet.totalEarned = Number(wallet.totalEarned || 0) + points;
+                await wallet.save();
+
+                await FoodLoyaltyTransaction.create({
+                    userId: referrerId,
+                    orderId,
+                    type: 'referral_earn',
+                    points,
+                    balanceAfter: wallet.balance,
+                    rupeeValue: round2(points / (Number(settings.pointsPerRupeeRedemption) || 1)),
+                    description: `Referral level ${level} bonus on order #${orderRefId || orderId}`,
+                    reference: String(orderRefId || orderId || ''),
+                    metadata: { level, fromUserId: String(orderUserId) },
+                });
+                credited.push({ referrerId: String(referrerId), level, points });
+            }
+        }
+        currentId = referrerId;
+    }
+    return { credited };
 }
 
 // ----- Redeeming points (used during checkout) -----

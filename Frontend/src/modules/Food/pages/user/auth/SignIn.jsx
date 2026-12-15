@@ -96,7 +96,9 @@ export default function SignIn() {
       }
       await authAPI.sendOTP(fullPhone, "login", null)
 
-      const ref = String(searchParams.get("ref") || "").trim()
+      let storedRef = ""
+      try { storedRef = localStorage.getItem("dietvala_ref") || "" } catch { /* storage unavailable */ }
+      const ref = String(searchParams.get("ref") || storedRef || "").trim()
       const authData = {
         method: "phone",
         phone: fullPhone,

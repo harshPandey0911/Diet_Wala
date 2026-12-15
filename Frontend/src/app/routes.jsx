@@ -49,6 +49,7 @@ const RedirectToFood = () => {
 };
 
 const WebsiteLanding = lazy(() => import('./website/WebsiteLanding'))
+const InvitePage = lazy(() => import('./website/InvitePage'))
 const AdminRouter = lazy(() => import('../modules/Food/components/admin/AdminRouter'))
 
 const AppRoutes = () => {
@@ -86,6 +87,10 @@ const AppRoutes = () => {
 
       {/* Global Admin Portal - AdminRouter handles its own protection for sub-routes */}
       <Route path="/admin/*" element={<Suspense fallback={<PageLoader />}><AdminRouter /></Suspense>} />
+
+      {/* Referral invite: sends the friend to download the app (keeps the referrer) */}
+      <Route path="/invite" element={<Suspense fallback={<PageLoader />}><InvitePage /></Suspense>} />
+      <Route path="/invite/:ref" element={<Suspense fallback={<PageLoader />}><InvitePage /></Suspense>} />
 
       {/* Handle root and other paths via FoodAppWrapper */}
       <Route path="/" element={

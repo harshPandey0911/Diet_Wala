@@ -7,8 +7,11 @@ import mongoose from 'mongoose';
  */
 const loyaltySettingsSchema = new mongoose.Schema(
     {
-        // How many points a customer earns per ₹1 of order subtotal.
+        // Legacy: earning is now a fixed amount per delivered order (pointsPerOrder); this is unused.
         pointsPerRupee: { type: Number, min: 0, default: 1 },
+
+        // Points credited on EVERY delivered order (fixed, independent of how much was spent).
+        pointsPerOrder: { type: Number, min: 0, default: 10 },
 
         // Redemption value: how many points make up ₹1 of free food.
         // e.g. pointsPerRupeeRedemption = 10 means 10 points = ₹1 discount.
@@ -22,6 +25,11 @@ const loyaltySettingsSchema = new mongoose.Schema(
 
         // Maximum percentage of an order's subtotal that can be paid using points.
         maxRedeemPercentPerOrder: { type: Number, min: 0, max: 100, default: 50 },
+
+        // Referral commission: when a referred customer's order is delivered, the customer who referred
+        // them (their direct referrer only) earns this many FIXED points per delivered order.
+        referralCommissionActive: { type: Boolean, default: true },
+        referralPointsLevel1: { type: Number, min: 0, default: 5 },
 
         isActive: { type: Boolean, default: true, index: true }
     },

@@ -1253,6 +1253,17 @@ export async function completeDelivery(orderId, deliveryPartnerId, body = {}) {
     }
   }
 
+  // 4c. Referral commission: credit the referrer chain (up to 3 levels) for this delivered order.
+  try {
+    await loyaltyService.creditReferralPointsForOrder({
+      orderUserId: order.userId,
+      orderId: order._id,
+      orderRefId: order.order_id || order._id,
+    });
+  } catch (err) {
+    logger.error(`Referral points credit failed for order ${order._id}:`, err);
+  }
+
   // 5. Update Financial Ledger (FoodTransaction)
   // This triggers the sync back to FoodOrder.payment.method which updates the Rider's Cash Limit (if cash) or Pocket (always).
   const ledgerKind =

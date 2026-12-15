@@ -25,7 +25,7 @@ const loyaltyTransactionSchema = new mongoose.Schema(
 
         type: {
             type: String,
-            enum: ['earn', 'redeem', 'refund', 'admin_adjust'],
+            enum: ['earn', 'redeem', 'refund', 'admin_adjust', 'referral_earn'],
             required: true,
             index: true
         },

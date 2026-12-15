@@ -79,6 +79,8 @@ router.patch('/restaurants/complaints/:id', adminController.updateRestaurantComp
 router.get('/restaurants', adminController.getRestaurants);
 router.get('/dashboard-stats', adminController.getDashboardStats);
 router.get('/dietvala-points/dashboard', adminController.getDietvalaPointDashboard);
+router.get('/referral-network', adminController.listReferralNetwork);
+router.get('/referral-network/:userId', adminController.getReferralTree);
 router.get('/reports/restaurants', adminController.getRestaurantReport);
 router.get('/reports/restaurants/:restaurantId/full', adminController.getRestaurantFullReport);
 router.get('/reports/transactions', adminController.getTransactionReport);

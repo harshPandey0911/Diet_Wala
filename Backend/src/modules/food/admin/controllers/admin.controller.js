@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import * as adminService from '../services/admin.service.js';
 import { getDietvalaPointDashboard as getDietvalaPointDashboardService } from '../services/dietvalaPoints.service.js';
+import { listReferralNetwork as listReferralNetworkService, getReferralTree as getReferralTreeService } from '../services/referralNetwork.service.js';
 import { getRestaurantFullReport as getRestaurantFullReportService } from '../services/restaurantFullReport.service.js';
 import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
 import { validateCategoryListQuery, validateCategoryRejectDto, validateCategoryUpsertDto } from '../validators/category.validator.js';
@@ -254,6 +255,24 @@ export async function getDietvalaPointDashboard(req, res, next) {
     try {
         const data = await getDietvalaPointDashboardService(req.query || {});
         res.status(200).json({ success: true, message: 'Dietvala point dashboard fetched successfully', data });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function listReferralNetwork(req, res, next) {
+    try {
+        const data = await listReferralNetworkService(req.query || {});
+        res.status(200).json({ success: true, message: 'Referral network fetched successfully', data });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function getReferralTree(req, res, next) {
+    try {
+        const data = await getReferralTreeService(req.params.userId);
+        res.status(200).json({ success: true, message: 'Referral tree fetched successfully', data });
     } catch (error) {
         next(error);
     }

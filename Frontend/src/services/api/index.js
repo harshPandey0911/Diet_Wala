@@ -338,6 +338,11 @@ export const adminAPI = {
   /** Dietvala Point dashboard: orders where customers redeemed points (admin). params: { period, zoneId } */
   getDietvalaPointDashboard: (params = {}) =>
     adminClient.get("/food/admin/dietvala-points/dashboard", { params }),
+  /** Referral network (admin): referrers list + earnings, and one user's 3-level tree */
+  getReferralNetwork: (params = {}) =>
+    adminClient.get("/food/admin/referral-network", { params }),
+  getReferralTree: (userId) =>
+    adminClient.get(`/food/admin/referral-network/${String(userId)}`),
   /** Live monitor: restaurants + delivery partners with locations */
   getLiveMonitorStatus: () =>
     adminClient.get("/food/admin/live-monitor/status"),

@@ -58,6 +58,7 @@ const SupportTickets = lazy(() => import("@food/pages/admin/SupportTickets"));
 const AddFund = lazy(() => import("@food/pages/admin/wallet/AddFund"));
 const Bonus = lazy(() => import("@food/pages/admin/wallet/Bonus"));
 const LoyaltyPointReport = lazy(() => import("@food/pages/admin/loyalty-point/Report"));
+const ReferralNetwork = lazy(() => import("@food/pages/admin/ReferralNetwork"));
 const LoyaltyPointSettings = lazy(() => import("@food/pages/admin/loyalty-point/Settings"));
 const SubscribedMailList = lazy(() => import("@food/pages/admin/SubscribedMailList"));
 // Deliveryman Management
@@ -237,6 +238,7 @@ export default function AdminRouter() {
             <Route path="wallet/add-fund" element={<AddFund />} />
             <Route path="wallet/bonus" element={<Bonus />} />
             <Route path="loyalty-point/report" element={<LoyaltyPointReport />} />
+            <Route path="referral-network" element={<ReferralNetwork />} />
             <Route path="subscribed-mail-list" element={<SubscribedMailList />} />
 
             <Route path="delivery-boy-commission" element={<DeliveryBoyCommission />} />

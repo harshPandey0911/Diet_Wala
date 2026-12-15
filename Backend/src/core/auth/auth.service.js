@@ -222,6 +222,13 @@ export const verifyUserOtpAndLogin = async (
               .lean(),
           ]);
 
+          // Always remember who referred this account, even when the signup reward is disabled or
+          // capped: the order-based referral commission walks this chain.
+          if (referrer) {
+            userDoc.referredBy = referrerId;
+            await userDoc.save();
+          }
+
           if (referrer && settingsDoc) {
             const reward = Math.max(
               0,
