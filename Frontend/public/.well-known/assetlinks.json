@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.dietvala.user",
+      "sha256_cert_fingerprints": [
+        "13:70:7F:06:6E:2B:C2:57:0F:B1:B1:71:A4:7E:06:29:93:5D:BC:AF:0E:56:8C:95:92:48:67:58:5E:87:89:C0"
+      ]
+    }
+  }
+]

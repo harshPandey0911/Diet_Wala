@@ -125,7 +125,19 @@ export default function InvitePage() {
   const isAndroid = ua.includes("android")
   const isIos = /iphone|ipad|ipod/.test(ua)
   const anyStore = Boolean(playUrl || appUrl)
-  const webLink = `/food/user/auth/login${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`
+  const webLink = `/user/auth/login${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`
+
+  // Send phones straight to their own store (App Store on iPhone, Play Store on Android).
+  useEffect(() => {
+    const target = isIos ? appUrl : isAndroid ? playUrl : ""
+    if (!target) return
+    if (isIos && ref) {
+      // App Store cannot carry the referrer, so leave it on the clipboard for the app to pick up.
+      try { navigator.clipboard?.writeText(`dietvala-ref:${ref}`) } catch { /* clipboard blocked */ }
+    }
+    const t = setTimeout(() => window.location.replace(target), 300)
+    return () => clearTimeout(t)
+  }, [isIos, isAndroid, appUrl, playUrl, ref])
 
   useEffect(() => {
     const previous = document.title

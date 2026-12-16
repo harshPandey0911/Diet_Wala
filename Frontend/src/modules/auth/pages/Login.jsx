@@ -19,6 +19,26 @@ import { Label } from "@food/components/ui/label"
 import PasscodeEntry from "@food/components/auth/PasscodeEntry"
 import PasscodeSetupModal from "@food/components/auth/PasscodeSetupModal"
 
+const REF_KEY = "dietvala_ref"
+
+/** Referrer id: from ?ref= on the URL (saved for later), else what the invite page / app saved earlier. */
+function getReferralCode() {
+  try {
+    const fromUrl = String(new URLSearchParams(window.location.search).get("ref") || "").trim()
+    if (fromUrl) {
+      localStorage.setItem(REF_KEY, fromUrl)
+      return fromUrl
+    }
+    return String(localStorage.getItem(REF_KEY) || "").trim() || null
+  } catch {
+    return null
+  }
+}
+
+function clearReferralCode() {
+  try { localStorage.removeItem(REF_KEY) } catch { /* storage unavailable */ }
+}
+
 export default function UnifiedOTPFastLogin() {
   const RESEND_COOLDOWN_SECONDS = 60
   const [phoneNumber, setPhoneNumber] = useState(() => sessionStorage.getItem("draft_phone_login") || "")
@@ -149,7 +169,7 @@ export default function UnifiedOTPFastLogin() {
         console.warn("Failed to get FCM token during login", e);
       }
 
-      const response = await authAPI.verifyOTP(phoneNumber, otpDigits, "login", null, null, "user", null, null, fcmToken, platform)
+      const response = await authAPI.verifyOTP(phoneNumber, otpDigits, "login", null, null, "user", null, getReferralCode(), fcmToken, platform)
       const data = response?.data?.data || response?.data || {}
       // Handle 2-step signup flow where name is required
       const needsName = data.needsName === true || data.isNewUser === true || (data.user && (!data.user.name || String(data.user.name).trim().length === 0 || String(data.user.name).toLowerCase() === "null"));
@@ -218,7 +238,7 @@ export default function UnifiedOTPFastLogin() {
           null,
           "user",
           null,
-          null,
+          getReferralCode(),
           pendingVerify.fcmToken,
           pendingVerify.platform,
         )
@@ -228,6 +248,7 @@ export default function UnifiedOTPFastLogin() {
         const user = data.user
 
         setAuthData("user", accessToken, user, refreshToken)
+        clearReferralCode()
         setPendingVerify(null)
         toast.success(`Welcome, ${newName.trim()}!`)
         setShowNameModal(false)
