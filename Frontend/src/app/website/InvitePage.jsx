@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react"
-import { useSearchParams, useParams } from "react-router-dom"
+import { useSearchParams, useParams, useNavigate } from "react-router-dom"
 import { Gift, Smartphone, Globe } from "lucide-react"
 import api from "@food/api"
 import { getThumbUrl, getMediaUrl } from "@/shared/utils/media.js"
 import { WEBSITE_DEFAULTS } from "./websiteDefaults.js"
+import { isModuleAuthenticated } from "@food/utils/auth"
 
 /**
  * Landing page for a referral link (https://dietvala.com/invite?ref=<id>).
@@ -40,6 +41,33 @@ function withReferrer(url, ref) {
   } catch {
     return url
   }
+}
+
+const ANDROID_PACKAGE = "com.dietvala.user"
+
+/** True inside the DietVala app (Flutter webview) or the website installed as an app (PWA). */
+function isInsideDietValaApp() {
+  if (typeof window === "undefined") return false
+  const ua = String(window.navigator?.userAgent || "").toLowerCase()
+  return (
+    Boolean(window.flutter_inappwebview) ||
+    Boolean(window.ReactNativeWebView) ||
+    ua.includes("; wv") ||
+    ua.includes(" wv)") ||
+    window.matchMedia?.("(display-mode: standalone)")?.matches === true ||
+    window.navigator?.standalone === true
+  )
+}
+
+/**
+ * Android: open the DietVala app if it is installed (with the referral on the login link). If it is not,
+ * Chrome falls back to this invite page with noapp=1, which then opens the Play Store.
+ */
+function toDietValaApp(ref) {
+  const q = ref ? `?ref=${encodeURIComponent(ref)}` : ""
+  const sep = q ? "&" : "?"
+  const fallback = `${window.location.origin}/invite${q}${sep}noapp=1`
+  return `intent://${window.location.host}/user/auth/login${q}#Intent;scheme=https;package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallback)};end`
 }
 
 /**
@@ -87,7 +115,10 @@ function StoreButton({ kind, href, label, highlight }) {
 export default function InvitePage() {
   const [searchParams] = useSearchParams()
   const params = useParams()
+  const navigate = useNavigate()
   const ref = String(searchParams.get("ref") || params.ref || "").trim()
+  const noApp = searchParams.get("noapp") === "1"
+  const inApp = useMemo(() => isInsideDietValaApp(), [])
   const [site, setSite] = useState(() => {
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null")
@@ -145,9 +176,17 @@ export default function InvitePage() {
   const anyStore = Boolean(playUrl || appUrl)
   const webLink = `/user/auth/login${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`
 
-  // Send phones straight to their own store (App Store on iPhone, Play Store on Android).
+  // Already inside the DietVala app (or the installed web app): skip the invite screen.
   useEffect(() => {
-    const target = isIos ? appUrl : isAndroid ? playUrl : ""
+    if (!inApp) return
+    navigate(isModuleAuthenticated("user") ? "/food/user" : webLink, { replace: true })
+  }, [inApp, navigate, webLink])
+
+  // Send phones straight on: Android opens the DietVala app if installed, else the Play Store;
+  // iPhone opens the App Store.
+  useEffect(() => {
+    if (inApp) return
+    const target = isIos ? appUrl : isAndroid ? (noApp ? playUrl : toDietValaApp(ref)) : ""
     if (!target) return
     if (isIos && ref) {
       // App Store cannot carry the referrer, so leave it on the clipboard for the app to pick up.
@@ -155,7 +194,7 @@ export default function InvitePage() {
     }
     const t = setTimeout(() => window.location.replace(target), 300)
     return () => clearTimeout(t)
-  }, [isIos, isAndroid, appUrl, playUrl, ref])
+  }, [inApp, isIos, isAndroid, noApp, appUrl, playUrl, ref])
 
   useEffect(() => {
     const previous = document.title
