@@ -42,6 +42,20 @@ function withReferrer(url, ref) {
   }
 }
 
+/**
+ * On Android a plain https Play link stays inside the browser (Play website), so ask for the Play Store
+ * app itself. The https link is the fallback when the Play Store app is not available.
+ */
+function toPlayStoreApp(url) {
+  try {
+    const u = new URL(url)
+    if (!u.hostname.includes("play.google.com")) return url
+    return `intent://details${u.search}#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent(url)};end`
+  } catch {
+    return url
+  }
+}
+
 function StoreButton({ kind, href, label, highlight }) {
   const isPlay = kind === "play"
   const ready = Boolean(href)
@@ -118,7 +132,11 @@ export default function InvitePage() {
 
   const c = site || WEBSITE_DEFAULTS.site
   const stores = c.stores || {}
-  const playUrl = useMemo(() => withReferrer(stores.playStoreUrl, ref), [stores.playStoreUrl, ref])
+  const isAndroidDevice = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "")
+  const playUrl = useMemo(() => {
+    const url = withReferrer(stores.playStoreUrl, ref)
+    return url && isAndroidDevice ? toPlayStoreApp(url) : url
+  }, [stores.playStoreUrl, ref, isAndroidDevice])
   const appUrl = stores.appStoreUrl || ""
 
   const ua = typeof navigator !== "undefined" ? String(navigator.userAgent || "").toLowerCase() : ""
