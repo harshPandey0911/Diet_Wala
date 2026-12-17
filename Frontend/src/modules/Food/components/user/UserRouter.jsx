@@ -1,4 +1,15 @@
-import { Routes, Route, Navigate } from "react-router-dom"
+import { Routes, Route, Navigate, useLocation } from "react-router-dom"
+
+/**
+ * Old login links. A referral link (?ref=) goes to the invite page, which sends phones to the store;
+ * anything else goes to the login page with its query kept.
+ */
+function LoginRedirect() {
+  const { search } = useLocation()
+  const ref = new URLSearchParams(search).get("ref")
+  if (ref) return <Navigate to={`/invite?ref=${encodeURIComponent(ref)}`} replace />
+  return <Navigate to={`/user/auth/login${search}`} replace />
+}
 import UserLayout from "./UserLayout"
 import { Suspense, lazy } from "react"
 import Loader from "@food/components/Loader"
@@ -266,10 +277,10 @@ export default function UserRouter() {
           <Route path="profile/cancellation" element={<Cancellation />} />
 
           {/* Auth - User login is centralized at /user/auth/login */}
-          <Route path="login" element={<Navigate to="/user/auth/login" replace />} />
-          <Route path="sign-in" element={<Navigate to="/user/auth/login" replace />} />
-          <Route path="auth/login" element={<Navigate to="/user/auth/login" replace />} />
-          <Route path="auth/sign-in" element={<Navigate to="/user/auth/login" replace />} />
+          <Route path="login" element={<LoginRedirect />} />
+          <Route path="sign-in" element={<LoginRedirect />} />
+          <Route path="auth/login" element={<LoginRedirect />} />
+          <Route path="auth/sign-in" element={<LoginRedirect />} />
           <Route path="auth/otp" element={<OTP />} />
           <Route path="auth/callback" element={<AuthCallback />} />
 
