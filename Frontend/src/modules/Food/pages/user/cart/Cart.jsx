@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, Fragment } from "react"
 import { createPortal } from "react-dom"
 import { Link, useNavigate } from "react-router-dom"
-import { Plus, Minus, ArrowLeft, ChevronRight, Clock, MapPin, Phone, FileText, Utensils, Tag, Percent, Share2, ChevronUp, ChevronDown, X, Check, Settings, CreditCard, Wallet, Building2, Sparkles, Banknote, Zap, CheckCircle2, MessageCircle, Send, Mail, Copy } from "lucide-react"
+import { Plus, Minus, ArrowLeft, ChevronRight, Clock, MapPin, LocateFixed, Loader2, Phone, FileText, Utensils, Tag, Percent, Share2, ChevronUp, ChevronDown, X, Check, Settings, CreditCard, Wallet, Building2, Sparkles, Banknote, Zap, CheckCircle2, MessageCircle, Send, Mail, Copy } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import confetti from "canvas-confetti"
 
@@ -207,6 +207,7 @@ export default function Cart() {
     if (typeof window === "undefined") return "saved"
     return readDeliveryAddressMode()
   })
+  const [isFetchingLiveLocation, setIsFetchingLiveLocation] = useState(false)
 
   useEffect(() => {
     const audio = new Audio(zoopSound)
@@ -1350,6 +1351,29 @@ export default function Cart() {
     } catch (error) {
       debugError(`Error selecting ${label} address:`, error)
       toast.error(`Failed to select ${label} address. Please try again.`)
+    }
+  }
+
+  const handleUseLiveLocation = async () => {
+    if (isFetchingLiveLocation) return
+    setIsFetchingLiveLocation(true)
+    try {
+      const result = await requestLocation?.(true, true)
+      const lat = Number(result?.latitude)
+      const lng = Number(result?.longitude)
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        toast.error("Unable to fetch live location. Please allow GPS/location permission.")
+        return
+      }
+      persistDeliveryAddressMode("current")
+      setDeliveryAddressMode("current")
+      setSelectedAddressId(null)
+      toast.success("Live location selected!")
+    } catch (error) {
+      debugError("Error fetching live location:", error)
+      toast.error("Failed to fetch live location. Please allow location access.")
+    } finally {
+      setIsFetchingLiveLocation(false)
     }
   }
 
@@ -2843,8 +2867,51 @@ export default function Cart() {
                             )
                           })}
                         </div>
+                        {/* Live / Current Location Card */}
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              handleUseLiveLocation()
+                            }}
+                            disabled={isFetchingLiveLocation}
+                            className={`w-full text-left rounded-xl border-2 p-3 transition-colors ${deliveryAddressMode === "current"
+                              ? "border-primary bg-[#7e386605] dark:bg-primary/5"
+                              : "border-slate-100 dark:border-gray-800 hover:border-slate-200"
+                              }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <div className="mt-0.5 text-primary shrink-0">
+                                  {isFetchingLiveLocation ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <LocateFixed className="h-4 w-4" />
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                                    {isFetchingLiveLocation ? "Fetching live location..." : "Use Live Location"}
+                                  </p>
+                                  <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mt-1">
+                                    {deliveryAddressMode === "current" && currentLocationAddress
+                                      ? (formatFullAddress(currentLocationAddress) || currentLocationAddress.formattedAddress || "Current GPS location")
+                                      : "Fetch your current GPS location for delivery"}
+                                  </p>
+                                </div>
+                              </div>
+                              {deliveryAddressMode === "current" && (
+                                <span className="text-[10px] bg-primary text-white px-2 py-0.5 rounded uppercase font-bold tracking-wider whitespace-nowrap">
+                                  Selected
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        </div>
                         {addresses.length > 0 && (
-                          <div className="mt-4 space-y-3">
+                          <div className="mt-3 space-y-3">
                             {addresses.map((address) => {
                               const addressId = getAddressId(address)
                               const isSelected = addressId && addressId === selectedAddressId
