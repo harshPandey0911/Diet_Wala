@@ -830,19 +830,43 @@ export async function getTransactionReport(query = {}) {
         ];
     }
 
-    let restaurantIds = null;
-    if (zone || restaurant) {
+    if ((zone && zone !== 'All Zones') || (restaurant && restaurant !== 'All restaurants')) {
         const restFilter = {};
-        if (zone) restFilter.zoneId = zone; // Assuming zone is an ID or we need to lookup
-        if (restaurant && restaurant !== 'All restaurants') {
-            const restDoc = await mongoose.model('FoodRestaurant').findOne({ restaurantName: restaurant }).lean();
-            if (restDoc) restFilter._id = restDoc._id;
+        let forceEmpty = false;
+
+        if (zone && zone !== 'All Zones') {
+            if (mongoose.Types.ObjectId.isValid(zone)) {
+                restFilter.zoneId = zone;
+            } else {
+                const zoneDoc = await FoodZone.findOne({
+                    $or: [{ zoneName: zone }, { name: zone }]
+                }).select('_id').lean();
+                if (zoneDoc) {
+                    restFilter.zoneId = zoneDoc._id;
+                } else {
+                    forceEmpty = true;
+                }
+            }
         }
-        
-        if (Object.keys(restFilter).length > 0) {
-            const restaurantsList = await mongoose.model('FoodRestaurant').find(restFilter).select('_id').lean();
-            restaurantIds = restaurantsList.map(r => r._id);
-            match.restaurantId = { $in: restaurantIds };
+
+        if (!forceEmpty && restaurant && restaurant !== 'All restaurants') {
+            if (mongoose.Types.ObjectId.isValid(restaurant)) {
+                restFilter._id = restaurant;
+            } else {
+                const restDoc = await FoodRestaurant.findOne({ restaurantName: restaurant }).select('_id').lean();
+                if (restDoc) {
+                    restFilter._id = restDoc._id;
+                } else {
+                    forceEmpty = true;
+                }
+            }
+        }
+
+        if (forceEmpty) {
+            match.restaurantId = { $in: [] };
+        } else if (Object.keys(restFilter).length > 0) {
+            const restaurantsList = await FoodRestaurant.find(restFilter).select('_id').lean();
+            match.restaurantId = { $in: restaurantsList.map((r) => r._id) };
         }
     }
 
