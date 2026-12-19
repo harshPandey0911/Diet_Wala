@@ -196,10 +196,12 @@ export default function Favorites() {
                         <Clock className="h-3 w-3" />
                         <span className="font-medium">{restaurant.deliveryTime}</span>
                       </div>
-                      <div className="flex items-center gap-1 text-muted-foreground">
-                        <MapPin className="h-3 w-3" />
-                        <span className="font-medium">{restaurant.distance}</span>
-                      </div>
+                      {restaurant.distance ? (
+                        <div className="flex items-center gap-1 text-muted-foreground">
+                          <MapPin className="h-3 w-3" />
+                          <span className="font-medium">{restaurant.distance}</span>
+                        </div>
+                      ) : null}
                     </div>
                     <Button className="w-full bg-gradient-to-r bg-primary hover:opacity-90 text-white text-xs py-1.5 h-8">
                       View Restaurant

@@ -33,10 +33,12 @@ test('a per-km value on the first slab is charged from 0 km (the ₹27-for-1.4 k
   assert.equal(computeRiderEarningFromRules(1.4, LIVE_RULES), 20);
 });
 
-test('zero or unusable distance earns nothing', () => {
-  assert.equal(computeRiderEarningFromRules(0, LIVE_RULES), 0);
-  assert.equal(computeRiderEarningFromRules(null, LIVE_RULES), 0);
-  assert.equal(computeRiderEarningFromRules(NaN, LIVE_RULES), 0);
+test('zero or unknown distance still pays the first slab base, never nothing', () => {
+  assert.equal(computeRiderEarningFromRules(0, LIVE_RULES), 20);
+  assert.equal(computeRiderEarningFromRules(null, LIVE_RULES), 20);
+  assert.equal(computeRiderEarningFromRules(undefined, LIVE_RULES), 20);
+  assert.equal(computeRiderEarningFromRules(NaN, LIVE_RULES), 20);
+  assert.equal(computeRiderEarningFromRules(-2, LIVE_RULES), 20);
 });
 
 test('no rules at all earns nothing', () => {
@@ -53,4 +55,43 @@ test('a missing 0 km slab falls back to the lowest slab instead of paying nothin
 
 test('rules given out of order are still slabbed correctly', () => {
   assert.equal(computeRiderEarningFromRules(5, [...LIVE_RULES].reverse()), 32);
+});
+
+// The slabs the admin asked for: ₹20 up to 3 km, ₹40 for 3-6 km, then ₹10 for every km past 6.
+const STEP_RULES = [
+  { name: '0-3 km', minDistance: 0, maxDistance: 3, commissionPerKm: 0, basePayout: 20 },
+  { name: '3-6 km', minDistance: 3, maxDistance: 6, commissionPerKm: 0, basePayout: 40 },
+  { name: '6+ km', minDistance: 6, maxDistance: null, commissionPerKm: 10, basePayout: 40 },
+];
+
+test('0-3 km pays ₹20', () => {
+  assert.equal(computeRiderEarningFromRules(0.5, STEP_RULES), 20);
+  assert.equal(computeRiderEarningFromRules(2.99, STEP_RULES), 20);
+  assert.equal(computeRiderEarningFromRules(3, STEP_RULES), 20);
+});
+
+test('3-6 km pays ₹40', () => {
+  assert.equal(computeRiderEarningFromRules(3.01, STEP_RULES), 40);
+  assert.equal(computeRiderEarningFromRules(4.5, STEP_RULES), 40);
+  assert.equal(computeRiderEarningFromRules(6, STEP_RULES), 40);
+});
+
+test('past 6 km adds ₹10 for every km', () => {
+  assert.equal(computeRiderEarningFromRules(7, STEP_RULES), 50);
+  assert.equal(computeRiderEarningFromRules(8, STEP_RULES), 60);
+  assert.equal(computeRiderEarningFromRules(10, STEP_RULES), 80);
+  assert.equal(computeRiderEarningFromRules(6.5, STEP_RULES), 45);
+});
+
+test('step slabs work in any order', () => {
+  assert.equal(computeRiderEarningFromRules(8, [...STEP_RULES].reverse()), 60);
+});
+
+test('payout never drops as distance grows', () => {
+  let prev = 0;
+  for (let km = 0; km <= 15; km += 0.25) {
+    const pay = computeRiderEarningFromRules(km, STEP_RULES);
+    assert.ok(pay >= prev, `${km} km paid ${pay}, less than ${prev}`);
+    prev = pay;
+  }
 });

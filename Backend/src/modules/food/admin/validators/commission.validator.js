@@ -72,11 +72,8 @@ export const validateDeliveryCommissionRuleDto = (body) => {
     if (!result.success) {
         throw new ValidationError(result.error.errors[0].message);
     }
-    const min = result.data.minDistance;
-    const base = result.data.basePayout;
-    if (min !== 0 && base > 0) {
-        throw new ValidationError('Only base slab can have base payout');
-    }
+    // Any slab may carry a base payout (e.g. ₹20 for 0-3 km, ₹40 for 3-6 km); the rider is
+    // paid the highest base among the slabs the trip reaches - see riderEarning.util.js.
     return {
         name: result.data.name ? result.data.name.trim() : '',
         minDistance: result.data.minDistance,

@@ -1362,7 +1362,7 @@ export default function Home() {
               Math.sin(dLng / 2) *
               Math.sin(dLng / 2);
             const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-            return (R * c) * 1.35; // Distance in kilometers with routing multiplier
+            return (R * c) * 1.3; // Same road factor as the backend delivery distance (fee + rider pay)
           };
 
           // Get user coordinates
@@ -1390,7 +1390,7 @@ export default function Home() {
                 restaurant.estimatedDeliveryTime || "25-30 mins";
 
               // Calculate distance from user to restaurant
-              let distance = restaurant.distance || "1.2 km";
+              let distance = restaurant.distance || "";
 
               // Get restaurant coordinates
               const restaurantLocation = restaurant.location;
@@ -1410,7 +1410,7 @@ export default function Home() {
               // Calculate distance if both user and restaurant coordinates are available
               let distanceInKm = null;
               if (restaurant.distanceText) {
-                // If backend provided Google Distance Matrix result
+                // Backend's delivery distance (the one the delivery fee is charged on)
                 distance = restaurant.distanceText;
                 distanceInKm = restaurant.distanceInfo?.distanceValue ? (restaurant.distanceInfo.distanceValue / 1000) : null;
               } else if (
@@ -1682,7 +1682,7 @@ export default function Home() {
           Math.sin(dLng / 2) *
           Math.sin(dLng / 2);
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return (R * c) * 1.35; // Distance in kilometers with routing multiplier
+        return (R * c) * 1.3; // Same road factor as the backend delivery distance (fee + rider pay)
       };
 
       const userLat = effectiveLocation.latitude;

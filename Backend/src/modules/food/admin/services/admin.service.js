@@ -1973,12 +1973,24 @@ export async function updateDeliveryCommissionRule(id, body) {
 
 export async function deleteDeliveryCommissionRule(id) {
     if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
+    // Removing the active 0 km slab would leave every new order paying the rider nothing.
+    const existing = await FoodDeliveryCommissionRule.find({}).lean();
+    const target = existing.find((r) => String(r._id) === String(id));
+    if (target && target.status !== false) {
+        validateCommissionRuleSet(existing.filter((r) => String(r._id) !== String(id)));
+    }
     const deleted = await FoodDeliveryCommissionRule.findByIdAndDelete(id).lean();
     return deleted ? { id } : null;
 }
 
 export async function toggleDeliveryCommissionRuleStatus(id, status) {
     if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
+    // Same checks as create/update: switching off the 0 km slab would pay riders nothing,
+    // and switching on an overlapping slab would make the payout ambiguous.
+    const existing = await FoodDeliveryCommissionRule.find({}).lean();
+    validateCommissionRuleSet(
+        existing.map((r) => (String(r._id) === String(id) ? { ...r, status: Boolean(status) } : r))
+    );
     const updated = await FoodDeliveryCommissionRule.findByIdAndUpdate(
         id,
         { $set: { status: Boolean(status) } },

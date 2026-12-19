@@ -46,24 +46,8 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
  *
  * coords are GeoJSON order: [lng, lat]. Returns null when either point is missing.
  */
-export const DELIVERY_DISTANCE_FACTOR = 1.3;
-
-export function deliveryDistanceKm(restaurantCoords, deliveryCoords) {
-  if (!Array.isArray(restaurantCoords) || restaurantCoords.length !== 2) return null;
-  if (!Array.isArray(deliveryCoords) || deliveryCoords.length !== 2) return null;
-  const [rLng, rLat] = restaurantCoords.map(Number);
-  const [dLng, dLat] = deliveryCoords.map(Number);
-  if (![rLng, rLat, dLng, dLat].every(Number.isFinite)) return null;
-  const R = 6371;
-  const toRad = (x) => (x * Math.PI) / 180;
-  const dLatR = toRad(dLat - rLat);
-  const dLonR = toRad(dLng - rLng);
-  const a =
-    Math.sin(dLatR / 2) ** 2 +
-    Math.cos(toRad(rLat)) * Math.cos(toRad(dLat)) * Math.sin(dLonR / 2) ** 2;
-  const straightKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return straightKm * DELIVERY_DISTANCE_FACTOR;
-}
+// Lives in deliveryDistance.util.js (no socket/queue imports) so listings can share it.
+export { DELIVERY_DISTANCE_FACTOR, deliveryDistanceKm } from './deliveryDistance.util.js';
 
 export function generateFourDigitDeliveryOtp() {
   return String(Math.floor(1000 + Math.random() * 9000));

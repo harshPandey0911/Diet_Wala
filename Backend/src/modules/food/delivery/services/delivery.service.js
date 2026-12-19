@@ -450,7 +450,7 @@ export const getDeliveryPartnerWallet = async (deliveryPartnerId) => {
             orderStatus: 'delivered',
         })
             .sort({ 'deliveryState.deliveredAt': -1, createdAt: -1 })
-            .select('orderId riderEarning payment orderStatus deliveryState createdAt deliveryState.deliveredAt')
+            .select('orderId riderEarning payment orderStatus deliveryState createdAt')
             .limit(2000)
             .lean(),
         DeliveryBonusTransaction.find({ deliveryPartnerId: partnerId })

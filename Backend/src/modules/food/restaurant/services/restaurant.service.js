@@ -6,7 +6,9 @@ import { FoodZone } from '../../admin/models/zone.model.js';
 import { FoodOffer } from '../../admin/models/offer.model.js';
 import Promocode from '../../../../models/Promocode.js';
 import { upsertOutletTimingsForRestaurant, isRestaurantWithinOutletTimings } from './outletTimings.service.js';
-import { getDrivingDistances } from '../../../../services/googleMaps.service.js';
+// Listings show the same distance the delivery fee and rider earning are charged on
+// (not Google's road distance), so the card, the cart and the bill always agree.
+import { getDeliveryDistances as getDrivingDistances, DELIVERY_DISTANCE_FACTOR } from '../../orders/services/deliveryDistance.util.js';
 import { parseQueryLimit, parseQueryPage } from '../../../../utils/helpers.js';
 
 const normalizeName = (value) =>
@@ -1434,7 +1436,9 @@ export const listApprovedRestaurants = async (query = {}) => {
             }
         };
         if (radiusKm !== null) {
-            geoNear.$geoNear.maxDistance = Math.max(0.1, radiusKm) * 1000;
+            // radiusKm is in the distance the customer sees (delivery distance = straight line
+            // x DELIVERY_DISTANCE_FACTOR); $geoNear measures the straight line, so convert back.
+            geoNear.$geoNear.maxDistance = (Math.max(0.1, radiusKm) / DELIVERY_DISTANCE_FACTOR) * 1000;
         } else {
             // Provide a default maximum distance of 50 km so it doesn't return restaurants across the country
             geoNear.$geoNear.maxDistance = 50 * 1000;

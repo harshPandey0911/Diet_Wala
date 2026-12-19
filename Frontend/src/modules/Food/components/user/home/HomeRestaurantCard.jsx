@@ -172,10 +172,14 @@ function HomeRestaurantCard({
                   <span className="font-medium dark:text-gray-300 text-gray-700">
                     {restaurant.deliveryTime}
                   </span>
-                  <span className="mx-1">|</span>
-                  <span className="font-medium dark:text-gray-300 text-gray-700">
-                    {restaurant.distance}
-                  </span>
+                  {restaurant.distance ? (
+                    <>
+                      <span className="mx-1">|</span>
+                      <span className="font-medium dark:text-gray-300 text-gray-700">
+                        {restaurant.distance}
+                      </span>
+                    </>
+                  ) : null}
                 </div>
 
                 {restaurant.offer && (

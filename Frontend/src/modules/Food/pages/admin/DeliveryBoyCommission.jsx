@@ -60,34 +60,43 @@ export default function DeliveryBoyCommission() {
 
   // What the rider is actually paid for a trip of `distance` km.
   // This mirrors the backend payout exactly (computeRiderEarningFromRules):
-  // one flat base payout from the slab that covers the start of the trip, plus each
-  // slab's per-km rate charged only on the kilometres that fall inside that slab.
+  // the highest base payout among the slabs the trip reaches (the first slab always, a later
+  // slab once the trip goes past its min distance), plus each slab's per-km rate charged only
+  // on the kilometres that fall inside that slab.
   const calculateTotalCommission = (allCommissions, distance) => {
-    const d = Number(distance)
-    if (!Number.isFinite(d) || d <= 0) return 0
-
-    const list = (Array.isArray(allCommissions) ? allCommissions : []).filter(Boolean)
+    const list = (Array.isArray(allCommissions) ? allCommissions : []).filter(
+      (c) => c && c.status !== false
+    )
     if (list.length === 0) return 0
+
+    const raw = Number(distance)
+    const d = Number.isFinite(raw) && raw > 0 ? raw : 0
 
     const sorted = [...list].sort(
       (a, b) => (Number(a.minDistance) || 0) - (Number(b.minDistance) || 0)
     )
-    const baseRule = sorted.find((r) => (Number(r.minDistance) || 0) === 0) || sorted[0]
-    let earning = Math.max(0, Number(baseRule?.basePayout) || 0)
-
-    for (const r of sorted) {
-      const perKm = Number(r.commissionPerKm) || 0
-      if (perKm <= 0) continue
+    let base = 0
+    let perKmTotal = 0
+    sorted.forEach((r, index) => {
       const min = Number(r.minDistance) || 0
+      if (index !== 0 && d <= min) return
+      base = Math.max(base, Number(r.basePayout) || 0)
+      const perKm = Number(r.commissionPerKm) || 0
+      if (perKm <= 0 || d <= min) return
       const max = r.maxDistance === null || r.maxDistance === undefined ? null : Number(r.maxDistance)
-      if (d <= min) continue
       const upper = max === null || !Number.isFinite(max) ? d : Math.min(d, max)
       const kmInSlab = Math.max(0, upper - min)
-      if (kmInSlab > 0) earning += kmInSlab * perKm
-    }
+      if (kmInSlab > 0) perKmTotal += kmInSlab * perKm
+    })
 
-    return Math.round(earning)
+    return Math.round(base + perKmTotal)
   }
+
+  // Rider payout for a few sample distances, from the active slabs, shown above the table.
+  const payoutPreview = [1, 3, 4.5, 6, 7, 8, 10].map((km) => ({
+    km,
+    pay: calculateTotalCommission(commissions, km),
+  }))
 
   // Example payout for a representative distance inside this slab.
   const getExampleCommission = (commission) => {
@@ -471,14 +480,21 @@ export default function DeliveryBoyCommission() {
             <div className="flex items-start gap-3">
               <MapPin className="w-5 h-5 text-blue-600 mt-0.5" />
               <div className="text-sm text-slate-700">
-                <p className="font-semibold text-blue-900 mb-1">Fixed + Extra Distance Commission</p>
+                <p className="font-semibold text-blue-900 mb-1">Distance Slab Commission</p>
                 <p className="text-slate-600">
-                  Commission is calculated as: <strong>Base payout for 0-{formulaMinDistance} km + Extra per km after {formulaMinDistance} km</strong>.
-                  Example: if base is ₹25 and extra is ₹5/km, then 6 km earns ₹25 + (2 x ₹5) = ₹35.
+                  The rider gets the <strong>fixed payout of the slab the delivery distance falls in</strong>, plus that
+                  slab's <strong>amount per km for every km past the slab's start</strong>.
                 </p>
                 <p className="text-slate-600 mt-1">
-                  Only the slab with <strong>min distance = 0</strong> can have a base payout. All other slabs should keep base payout set to 0 and use only amount per km.
+                  Example: 0-3 km fixed ₹20, 3-6 km fixed ₹40, 6+ km fixed ₹40 with ₹10/km. Then 2 km earns ₹20,
+                  5 km earns ₹40 and 8 km earns ₹40 + (2 x ₹10) = ₹60. Keep amount per km at 0 for a flat slab.
                 </p>
+                {commissions.some((c) => c.status !== false) && (
+                  <p className="text-slate-700 mt-2">
+                    <span className="font-semibold">With the active slabs:</span>{" "}
+                    {payoutPreview.map((p) => `${p.km} km = ₹${p.pay}`).join(" · ")}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -557,7 +573,9 @@ export default function DeliveryBoyCommission() {
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="flex flex-col">
                             <span className="text-sm font-medium text-slate-900">{getDistanceSlabLabel(commission)}</span>
-                            <span className="text-xs text-slate-500">Base payout slab</span>
+                            <span className="text-xs text-slate-500">
+                              {(Number(commission.minDistance) || 0) === 0 ? "Starting slab" : "Distance slab"}
+                            </span>
                           </div>
                         </td>
                       )}
@@ -710,6 +728,7 @@ export default function DeliveryBoyCommission() {
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
                 Extra Per Kilometer after {formulaMinDistance} km (₹) <span className="text-red-500">*</span>
+                <span className="block text-xs font-normal text-slate-500">Enter 0 for a flat amount in this slab.</span>
               </label>
               <input
                 type="number"
@@ -726,7 +745,7 @@ export default function DeliveryBoyCommission() {
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Fixed Payout for 0-{formulaMinDistance} km (₹) <span className="text-red-500">*</span>
+                Fixed Payout for this slab (₹) <span className="text-red-500">*</span>
               </label>
               <input
                 type="number"
@@ -741,7 +760,7 @@ export default function DeliveryBoyCommission() {
               />
               {formErrors.basePayout && <p className="text-xs text-red-500 mt-1">{formErrors.basePayout}</p>}
               <p className="text-xs text-slate-500 mt-1">
-                Formula: Base payout + (max(0, distance - {formulaMinDistance}) * extra per km)
+                Formula: Fixed payout + (max(0, distance - {formulaMinDistance}) * extra per km)
               </p>
             </div>
           </div>

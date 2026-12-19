@@ -82,7 +82,7 @@ export default function Restaurants() {
             cuisine,
             rating: Number(restaurant?.rating || 0) || 4.5,
             deliveryTime: restaurant?.estimatedDeliveryTime || (restaurant?.estimatedDeliveryTimeMinutes ? `${restaurant.estimatedDeliveryTimeMinutes} mins` : "25-30 mins"),
-            distance: restaurant?.distance ? (typeof restaurant.distance === 'number' ? `${restaurant.distance.toFixed(1)} km` : restaurant.distance) : "1.2 km",
+            distance: restaurant?.distance ? (typeof restaurant.distance === 'number' ? `${restaurant.distance.toFixed(1)} km` : restaurant.distance) : "",
             priceRange: restaurant?.priceRange || "$$",
             image: pickRestaurantImage(restaurant),
           }
@@ -193,10 +193,12 @@ export default function Restaurants() {
                                   <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
                                   <span className="font-medium whitespace-nowrap">{restaurant.deliveryTime}</span>
                                 </div>
-                                <div className="flex items-center gap-1">
-                                  <MapPin className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
-                                  <span className="font-medium whitespace-nowrap">{restaurant.distance}</span>
-                                </div>
+                                {restaurant.distance ? (
+                                  <div className="flex items-center gap-1">
+                                    <MapPin className="h-3 w-3 sm:h-3.5 sm:w-3.5 flex-shrink-0" />
+                                    <span className="font-medium whitespace-nowrap">{restaurant.distance}</span>
+                                  </div>
+                                ) : null}
                               </div>
                               <Button className="bg-primary hover:opacity-90 dark:hover:opacity-80 text-white text-xs sm:text-sm h-7 sm:h-8 px-3 sm:px-4 flex-shrink-0 transition-opacity">
                                 Order Now

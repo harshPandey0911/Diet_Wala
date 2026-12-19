@@ -150,8 +150,8 @@ export default function CollectionDetail() {
                       <Clock className="h-4 w-4" />
                       <span>{restaurant.deliveryTime || "25-30 mins"}</span>
                       <span>�</span>
-                      <MapPin className="h-4 w-4" />
-                      <span>{restaurant.distance || "2.5 km"}</span>
+                      {restaurant.distance ? <MapPin className="h-4 w-4" /> : null}
+                      {restaurant.distance ? <span>{restaurant.distance}</span> : null}
                     </div>
                     {restaurant.cuisine && (
                       <p className="text-sm text-muted-foreground line-clamp-1">{restaurant.cuisine}</p>

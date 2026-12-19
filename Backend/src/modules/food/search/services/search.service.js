@@ -1,7 +1,9 @@
 import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
 import { FoodItem } from '../../admin/models/food.model.js';
 import { FoodCategory } from '../../admin/models/category.model.js';
-import { getDrivingDistances } from '../../../../services/googleMaps.service.js';
+// Listings show the same distance the delivery fee and rider earning are charged on
+// (not Google's road distance), so the card, the cart and the bill always agree.
+import { getDeliveryDistances as getDrivingDistances } from '../../orders/services/deliveryDistance.util.js';
 import { getFoodMarkupMultiplier, applyFoodMarkup } from '../../admin/services/foodMarkup.service.js';
 import mongoose from 'mongoose';
 

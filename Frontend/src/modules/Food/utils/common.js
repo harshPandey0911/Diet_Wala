@@ -61,8 +61,9 @@ export const calculateDistance = (lat1, lng1, lat2, lng2) => {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
   // Apply a routing multiplier (tortuosity factor) to approximate actual driving distance
-  // from the straight-line Haversine distance. 1.35 is standard for urban grids.
-  const ROUTING_MULTIPLIER = 1.35;
+  // from the straight-line Haversine distance. Must match the backend's DELIVERY_DISTANCE_FACTOR
+  // (deliveryDistance.util.js) so the distance shown here is the one the delivery fee is charged on.
+  const ROUTING_MULTIPLIER = 1.3;
   return (R * c) * ROUTING_MULTIPLIER;
 };
 
@@ -70,7 +71,8 @@ export const calculateDistance = (lat1, lng1, lat2, lng2) => {
  * Formats distance for display
  */
 export const formatDistance = (distanceInKm) => {
-  if (distanceInKm === null || distanceInKm === undefined) return "1.2 km";
+  // No location: show nothing rather than a made-up distance.
+  if (distanceInKm === null || distanceInKm === undefined || !Number.isFinite(Number(distanceInKm))) return "";
   if (distanceInKm >= 1) {
     return `${distanceInKm.toFixed(1)} km`;
   } else {

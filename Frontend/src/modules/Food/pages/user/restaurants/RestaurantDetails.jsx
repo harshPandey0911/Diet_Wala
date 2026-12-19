@@ -418,7 +418,7 @@ function RestaurantDetailsContent() {
               Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
               Math.sin(dLng / 2) * Math.sin(dLng / 2)
             const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-            return (R * c) * 1.35 // Distance in kilometers with multiplier
+            return (R * c) * 1.3 // Same road factor as the backend delivery distance (fee + rider pay)
           }
 
           // Get restaurant coordinates
@@ -523,7 +523,7 @@ function RestaurantDetailsContent() {
             rating: actualRestaurant?.rating || apiRestaurant?.rating || actualRestaurant?.averageRating || apiRestaurant?.averageRating || null,
             reviews: actualRestaurant?.totalRatings || apiRestaurant?.totalRatings || actualRestaurant?.reviewCount || apiRestaurant?.reviewCount || actualRestaurant?.reviews?.length || apiRestaurant?.reviews?.length || 0,
             deliveryTime: actualRestaurant?.estimatedDeliveryTime || apiRestaurant?.estimatedDeliveryTime || actualRestaurant?.deliveryTime || apiRestaurant?.deliveryTime || actualRestaurant?.avgDeliveryTime || apiRestaurant?.avgDeliveryTime || "25-30 mins",
-            distance: calculatedDistance || actualRestaurant?.distance || apiRestaurant?.distance || actualRestaurant?.distanceFromUser || apiRestaurant?.distanceFromUser || "1.2 km",
+            distance: calculatedDistance || actualRestaurant?.distance || apiRestaurant?.distance || actualRestaurant?.distanceFromUser || apiRestaurant?.distanceFromUser || "",
             location: formattedAddress,
             locationObject: locationObj, // Store full location object for reference
             image: normalizedCoverImages?.[0]?.url
@@ -1124,7 +1124,7 @@ function RestaurantDetailsContent() {
           Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
           Math.sin(dLng / 2) * Math.sin(dLng / 2)
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-        return (R * c) * 1.35 // Distance in kilometers with multiplier
+        return (R * c) * 1.3 // Same road factor as the backend delivery distance (fee + rider pay)
       }
 
       let calculatedDistance = null
@@ -2598,10 +2598,12 @@ function RestaurantDetailsContent() {
                 <div
                   className="flex items-center gap-1 text-xs sm:text-sm text-gray-700 dark:text-gray-300 min-w-0 flex-1"
                 >
-                  <MapPin className="h-4 w-4 flex-shrink-0" />
-                  <span className="break-words">
-                    {restaurant?.distance || "1.2 km"}
-                  </span>
+                  {restaurant?.distance ? (
+                    <>
+                      <MapPin className="h-4 w-4 flex-shrink-0" />
+                      <span className="break-words">{restaurant.distance}</span>
+                    </>
+                  ) : null}
                 </div>
                 <span
                   className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold text-white flex-shrink-0 ${isRestaurantOffline ? "bg-rose-600" : "bg-emerald-600"
@@ -3345,10 +3347,12 @@ function RestaurantDetailsContent() {
                                   <Clock className="h-3.5 w-3.5" />
                                   <span>{outlet?.deliveryTime || "25-30 mins"}</span>
                                 </div>
-                                <div className="flex items-center gap-1">
-                                  <MapPin className="h-3.5 w-3.5" />
-                                  <span>{outlet?.distance || "1.2 km"}</span>
-                                </div>
+                                {outlet?.distance ? (
+                                  <div className="flex items-center gap-1">
+                                    <MapPin className="h-3.5 w-3.5" />
+                                    <span>{outlet.distance}</span>
+                                  </div>
+                                ) : null}
                               </div>
                               <div className="flex flex-col items-end gap-0.5">
                                 <div className="flex items-center gap-1">

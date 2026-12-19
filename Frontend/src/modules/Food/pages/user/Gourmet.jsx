@@ -164,10 +164,10 @@ export default function Gourmet() {
                         Math.sin(dLng / 2) *
                         Math.sin(dLng / 2);
                     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-                    return (R * c) * 1.35; // Distance in kilometers with routing multiplier
+                    return (R * c) * 1.3; // Same road factor as the backend delivery distance (fee + rider pay)
                   };
 
-                  let distanceStr = '1.2 km'
+                  let distanceStr = ''
                   const restaurantLat = restaurant.location?.latitude || restaurant.location?.coordinates?.[1]
                   const restaurantLng = restaurant.location?.longitude || restaurant.location?.coordinates?.[0]
                   
