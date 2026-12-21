@@ -8,7 +8,9 @@ import {
 } from '../../../../core/auth/errors.js';
 import { logger } from '../../../../utils/logger.js';
 import {
-  createPaymentLink,
+  createRazorpayQrCode,
+  fetchRazorpayQrCode,
+  fetchRazorpayQrPayments,
   fetchRazorpayPaymentLink,
   isRazorpayConfigured,
   assertRazorpayEnabled,
@@ -19,16 +21,81 @@ import {
   enqueueOrderEvent,
 } from './order.helpers.js';
 
-async function syncRazorpayQrPayment(orderDoc) {
+export async function syncRazorpayQrPayment(orderDoc) {
   // Phase 2: avoid relying on FoodOrder.payment as the source of truth.
   const tx = await FoodTransaction.findOne({ orderId: orderDoc?._id }).lean();
   const payment = tx?.payment || orderDoc?.payment || null;
   if (!payment) return null;
   if (payment.method !== 'razorpay_qr') return payment;
   if (payment.status === 'paid') return payment;
+  if (!isRazorpayConfigured()) return payment;
 
+  const qrId = payment?.qr?.qrId;
+  if (qrId) {
+    let qr;
+    try {
+      qr = await fetchRazorpayQrCode(qrId);
+    } catch (error) {
+      logger.warn(
+        `Razorpay QR fetch failed for ${qrId}: ${error?.message || error}`,
+      );
+      return payment;
+    }
+
+    const qrStatus = String(qr?.status || '').toLowerCase();
+    const closeReason = String(qr?.close_reason || '').toLowerCase();
+    const receivedCount = Number(qr?.payments_count_received || 0);
+    const receivedPaise = Number(qr?.payments_amount_received || 0);
+
+    let capturedPaymentId = null;
+    if (receivedCount > 0 || receivedPaise > 0) {
+      try {
+        const qrPayments = await fetchRazorpayQrPayments(qrId);
+        const items = Array.isArray(qrPayments?.items) ? qrPayments.items : [];
+        const paidItem = items.find((p) =>
+          ['captured', 'authorized'].includes(String(p?.status || '').toLowerCase()),
+        );
+        if (paidItem?.id) {
+          capturedPaymentId = String(paidItem.id);
+        }
+      } catch (err) {
+        logger.warn(`Razorpay QR payments fetch failed for ${qrId}: ${err?.message || err}`);
+      }
+    }
+
+    const isPaid =
+      Boolean(capturedPaymentId) ||
+      (qrStatus === 'closed' && closeReason === 'paid') ||
+      receivedCount > 0;
+    const isFailed =
+      !isPaid &&
+      qrStatus === 'closed' &&
+      ['expired', 'on_demand'].includes(closeReason);
+
+    const updateSet = {
+      'payment.qr.status': qrStatus || 'active',
+      'payment.status': isPaid
+        ? 'paid'
+        : isFailed
+          ? 'failed'
+          : (payment.status || 'pending_qr'),
+    };
+    if (capturedPaymentId) {
+      updateSet['payment.razorpay.paymentId'] = capturedPaymentId;
+    }
+
+    await FoodTransaction.updateOne(
+      { orderId: orderDoc?._id },
+      { $set: updateSet },
+    );
+
+    const updatedTx = await FoodTransaction.findOne({ orderId: orderDoc?._id }).lean();
+    return updatedTx?.payment || payment;
+  }
+
+  // Legacy fallback for any in-flight orders created with Razorpay Payment Link
   const paymentLinkId = payment?.qr?.paymentLinkId;
-  if (!paymentLinkId || !isRazorpayConfigured()) return orderDoc.payment;
+  if (!paymentLinkId) return payment;
 
   let link;
   try {
@@ -39,11 +106,11 @@ async function syncRazorpayQrPayment(orderDoc) {
         error?.message || error
       }`,
     );
-    return orderDoc.payment;
+    return payment;
   }
 
   const linkStatus = String(link?.status || '').toLowerCase();
-  if (!linkStatus) return orderDoc.payment;
+  if (!linkStatus) return payment;
 
   // Write back to FoodTransaction (ledger) only.
   await FoodTransaction.updateOne(
@@ -96,15 +163,14 @@ export async function createCollectQr(
     throw new ValidationError('QR payment not configured');
   }
 
-  const user = order.userId || {};
-  const link = await createPaymentLink({
+  const orderRef = order.orderId || order._id.toString();
+  const closeBy = Math.floor(Date.now() / 1000) + 30 * 60;
+  const qr = await createRazorpayQrCode({
     amountPaise: Math.round(amountDue * 100),
-    currency: 'INR',
-    description: `Order ${order._id.toString()} - COD collect`,
+    name: `Order ${orderRef}`,
+    description: `Order ${orderRef} - COD collect`,
     orderId: order._id.toString(),
-    customerName: customerInfo.name || user.name || 'Customer',
-    customerEmail: customerInfo.email || user.email || 'customer@example.com',
-    customerPhone: customerInfo.phone || user.phone,
+    closeBy,
   });
 
   // Phase 2: write QR collection state into FoodTransaction only.
@@ -116,11 +182,12 @@ export async function createCollectQr(
         'payment.method': 'razorpay_qr',
         'payment.status': 'pending_qr',
         'payment.qr': {
-          paymentLinkId: link.id,
-          shortUrl: link.short_url,
-          imageUrl: link.short_url,
-          status: link.status || 'created',
-          expiresAt: link.expire_by ? new Date(link.expire_by * 1000) : null,
+          qrId: qr.id,
+          imageUrl: qr.image_url,
+          paymentLinkId: '',
+          shortUrl: '',
+          status: qr.status || 'active',
+          expiresAt: qr.close_by ? new Date(qr.close_by * 1000) : null,
         },
       },
     },
@@ -144,26 +211,17 @@ export async function createCollectQr(
     orderMongoId: String(orderId),
     orderId: order?.orderId || null,
     deliveryPartnerId,
-    paymentLinkId: link.id,
-    shortUrl: link.short_url,
+    qrId: qr.id,
+    imageUrl: qr.image_url,
     amountDue,
   });
 
   return {
-    shortUrl:
-      link?.short_url ?? link?.shortUrl ?? link?.short_url_path ?? null,
-    imageUrl:
-      link?.short_url ??
-      link?.image_url ??
-      link?.imageUrl ??
-      link?.image ??
-      null,
+    qrId: qr?.id || null,
+    imageUrl: qr?.image_url || null,
+    shortUrl: null,
     amount: amountDue,
-    expiresAt: link?.expire_by
-      ? new Date(link.expire_by * 1000)
-      : link?.expiresAt
-        ? new Date(link.expiresAt)
-        : null,
+    expiresAt: qr?.close_by ? new Date(qr.close_by * 1000) : null,
   };
 }
 

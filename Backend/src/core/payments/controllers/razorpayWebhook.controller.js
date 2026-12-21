@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { FoodOrder } from '../../../modules/food/orders/models/order.model.js';
+import { FoodTransaction } from '../../../modules/food/orders/models/foodTransaction.model.js';
 import * as foodTransactionService from '../../../modules/food/orders/services/foodTransaction.service.js';
 import { config } from '../../../config/env.js';
 import { logger } from '../../../utils/logger.js';
@@ -104,6 +105,37 @@ export const handleRazorpayWebhook = async (req, res) => {
             } else {
                 // ✅ ADDED: Log warn if order not found for refund
                 logger.warn(`Webhook [refund.processed]: Order not found or already refunded for RZ-Payment: ${rzPaymentId}`);
+            }
+        }
+
+        // --- 🟢 Handle QR Code Credited (COD Collect UPI QR) ---
+        if (event === 'qr_code.credited') {
+            const qrObj = payload?.qr_code?.entity;
+            const paymentObj = payload?.payment?.entity;
+            const qrId = qrObj?.id;
+            const rzPaymentId = paymentObj?.id;
+
+            if (qrId) {
+                const tx = await FoodTransaction.findOneAndUpdate(
+                    {
+                        'payment.qr.qrId': qrId,
+                        'payment.status': { $ne: 'paid' },
+                    },
+                    {
+                        $set: {
+                            'payment.status': 'paid',
+                            'payment.qr.status': String(qrObj?.status || 'closed').toLowerCase(),
+                            ...(rzPaymentId ? { 'payment.razorpay.paymentId': rzPaymentId } : {}),
+                        },
+                    },
+                    { new: true },
+                );
+
+                if (tx) {
+                    logger.info(`Webhook [qr_code.credited]: Synced QR ${qrId} (OrderId=${tx.orderId})`);
+                } else {
+                    logger.warn(`Webhook [qr_code.credited]: Transaction not found or already paid for QR: ${qrId}`);
+                }
             }
         }
 

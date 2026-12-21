@@ -81,6 +81,52 @@ export function createPaymentLink({ amountPaise, currency = 'INR', description, 
     });
 }
 
+/**
+ * Create a single-use fixed-amount UPI QR code via Razorpay QR Codes API.
+ * Scanning this QR opens the customer's UPI app directly instead of an external web page.
+ */
+export function createRazorpayQrCode({ amountPaise, name, description, orderId, closeBy }) {
+    const instance = getRazorpayInstance();
+    if (!instance) return Promise.reject(new Error('Razorpay not configured'));
+    const payload = {
+        type: 'upi_qr',
+        name: String(name || `Order ${orderId}`).slice(0, 100),
+        usage: 'single_use',
+        fixed_amount: true,
+        payment_amount: Math.round(amountPaise),
+        description: String(description || `Order ${orderId}`).slice(0, 255),
+        notes: {
+            orderId: String(orderId || '')
+        }
+    };
+    if (closeBy) {
+        payload.close_by = closeBy;
+    }
+    return instance.qrCode.create(payload);
+}
+
+/**
+ * Fetch a Razorpay QR code by ID.
+ * @param {string} qrId
+ */
+export async function fetchRazorpayQrCode(qrId) {
+    const instance = getRazorpayInstance();
+    if (!instance) throw new Error('Razorpay not configured');
+    if (!qrId) throw new Error('qrId is required');
+    return instance.qrCode.fetch(String(qrId));
+}
+
+/**
+ * Fetch all payments received on a Razorpay QR code.
+ * @param {string} qrId
+ */
+export async function fetchRazorpayQrPayments(qrId) {
+    const instance = getRazorpayInstance();
+    if (!instance) throw new Error('Razorpay not configured');
+    if (!qrId) throw new Error('qrId is required');
+    return instance.qrCode.fetchAllPayments(String(qrId), { count: 10 });
+}
+
 export function verifyPaymentSignature(orderId, paymentId, signature) {
     if (!KEY_SECRET) return false;
     const body = `${orderId}|${paymentId}`;

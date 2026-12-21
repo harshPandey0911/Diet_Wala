@@ -180,6 +180,7 @@ const OtpModal = ({ order, onVerified, onClose }) => {
 
 const PaymentModal = ({ order, otpString, onComplete, onClose }) => {
   const [showQrModal, setShowQrModal] = useState(false);
+  const [collectQrImageUrl, setCollectQrImageUrl] = useState(null);
   const [collectQrLink, setCollectQrLink] = useState(null);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
   const isInitialPaid = ['paid', 'captured', 'authorized'].includes(String(order.payment?.status || "").toLowerCase());
@@ -224,8 +225,11 @@ const PaymentModal = ({ order, otpString, onComplete, onClose }) => {
         name: order.userName || 'Customer',
         phone: order.userPhone || ''
       });
-      const link = res?.data?.data?.shortUrl || res?.data?.shortUrl || null;
-      if (link) {
+      const data = res?.data?.data || res?.data || {};
+      const imageUrl = data?.imageUrl || null;
+      const link = data?.shortUrl || null;
+      if (imageUrl || link) {
+        setCollectQrImageUrl(imageUrl);
         setCollectQrLink(link);
         setPaymentStatus('pending');
         setShowQrModal(true);
@@ -356,9 +360,12 @@ const PaymentModal = ({ order, otpString, onComplete, onClose }) => {
               
               <div className="flex flex-col items-center gap-6 bg-gray-50 rounded-3xl border-2 border-gray-100 p-6 mb-8 w-full">
                  <img 
-                   src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(collectQrLink)}`} 
-                   alt="Razorpay QR"
-                   className="w-44 h-44 sm:w-56 sm:h-56 mix-blend-multiply"
+                   src={
+                     collectQrImageUrl ||
+                     `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(collectQrLink)}`
+                   }
+                   alt="UPI Payment QR"
+                   className="w-56 h-64 sm:w-64 sm:h-72 object-contain mix-blend-multiply rounded-xl"
                  />
                  <button 
                     onClick={handleManualCheck}
