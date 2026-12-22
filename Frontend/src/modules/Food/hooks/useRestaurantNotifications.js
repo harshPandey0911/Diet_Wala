@@ -458,24 +458,46 @@ export const useRestaurantNotificationsState = () => {
     }
   };
 
-  // Get restaurant ID from API (restaurant session only)
+  // Get restaurant ID from API (restaurant session only).
+  // Re-checks until authenticated so logging in via SPA navigation (without page reload)
+  // still initializes Socket.IO and order ring alerts immediately.
   useEffect(() => {
-    if (!isModuleAuthenticated('restaurant')) return;
+    if (restaurantId) return;
+    let cancelled = false;
+    let retryTimer = null;
 
-    const fetchRestaurantId = async () => {
+    const tryFetchRestaurantId = async () => {
+      if (cancelled) return;
+      if (!isModuleAuthenticated('restaurant')) {
+        retryTimer = setTimeout(tryFetchRestaurantId, 2000);
+        return;
+      }
       try {
         const response = await restaurantAPI.getCurrentRestaurant();
+        if (cancelled) return;
         if (response.data?.success && response.data.data?.restaurant) {
           const restaurant = response.data.data.restaurant;
           const id = restaurant._id?.toString() || restaurant.restaurantId;
-          setRestaurantId(id);
+          if (id) {
+            setRestaurantId(id);
+            return;
+          }
         }
       } catch (error) {
         debugError('Error fetching restaurant:', error);
       }
+      if (!cancelled) {
+        retryTimer = setTimeout(tryFetchRestaurantId, 5000);
+      }
     };
-    fetchRestaurantId();
-  }, []);
+
+    tryFetchRestaurantId();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [restaurantId]);
 
   // Reliability fallback:
   // If Socket.IO fails (expired jwt / missing token / room join failed),
@@ -1128,6 +1150,12 @@ export const useRestaurantNotificationsState = () => {
           document.removeEventListener(evt, handleUserInteraction);
           window.removeEventListener(evt, handleUserInteraction);
         });
+
+        // If an order is already waiting for review (arrived before user tapped),
+        // play the ring immediately now that audio is unlocked.
+        if (activeOrderRef.current && !isRestaurantOrderHandled(activeOrderRef.current)) {
+          playNotificationSound(activeOrderRef.current);
+        }
       }
     };
 
