@@ -5536,8 +5536,23 @@ export async function getDeliveryWallets(query = {}) {
                 {
                     $match: {
                         'dispatch.deliveryPartnerId': partnerId,
-                        orderStatus: 'delivered',
-                        'payment.method': 'cash'
+                        orderStatus: 'delivered'
+                    }
+                },
+                {
+                    $lookup: {
+                        from: 'food_transactions',
+                        localField: '_id',
+                        foreignField: 'orderId',
+                        as: 'tx'
+                    }
+                },
+                {
+                    $match: {
+                        $or: [
+                            { 'tx.paymentMethod': 'cash' },
+                            { 'tx': { $size: 0 }, 'payment.method': 'cash' }
+                        ]
                     }
                 },
                 { $group: { _id: null, cashCollected: { $sum: { $ifNull: ['$pricing.total', 0] } } } }
