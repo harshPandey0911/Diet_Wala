@@ -1,4 +1,7 @@
 import crypto from 'crypto';
+import sharp from 'sharp';
+import jsQR from 'jsqr';
+import QRCode from 'qrcode';
 
 let Razorpay;
 try {
@@ -103,6 +106,66 @@ export function createRazorpayQrCode({ amountPaise, name, description, orderId, 
         payload.close_by = closeBy;
     }
     return instance.qrCode.create(payload);
+}
+
+/**
+ * Download Razorpay's branded QR poster image, decode the underlying UPI QR payload,
+ * and re-render a clean square QR-only PNG data URL (without Razorpay poster text/logos).
+ * Returns null on failure so callers can fall back to the original imageUrl.
+ * @param {string} imageUrl
+ * @returns {Promise<{ qrDataUrl: string, qrPayload: string } | null>}
+ */
+export async function extractCleanQrFromUrl(imageUrl) {
+    if (!imageUrl || typeof imageUrl !== 'string') return null;
+    try {
+        const res = await fetch(imageUrl, {
+            redirect: 'follow',
+            headers: {
+                Accept: 'image/png,image/*;q=0.9,*/*;q=0.8',
+                'User-Agent': 'Mozilla/5.0',
+            },
+            signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return null;
+
+        const arrayBuf = await res.arrayBuffer();
+        const inputBuffer = Buffer.from(arrayBuf);
+        if (!inputBuffer.length) return null;
+
+        const decodeBuffer = async (sharpPipeline) => {
+            const { data, info } = await sharpPipeline
+                .ensureAlpha()
+                .raw()
+                .toBuffer({ resolveWithObject: true });
+            return jsQR(
+                new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength),
+                info.width,
+                info.height,
+                { inversionAttempts: 'attemptBoth' },
+            );
+        };
+
+        let decoded = await decodeBuffer(sharp(inputBuffer));
+        if (!decoded?.data) {
+            decoded = await decodeBuffer(sharp(inputBuffer).grayscale().normalise());
+        }
+        if (!decoded?.data) return null;
+
+        const qrDataUrl = await QRCode.toDataURL(decoded.data, {
+            width: 400,
+            margin: 2,
+            errorCorrectionLevel: 'M',
+            color: {
+                dark: '#000000',
+                light: '#ffffff',
+            },
+        });
+
+        return { qrDataUrl, qrPayload: decoded.data };
+    } catch (err) {
+        console.warn('[Razorpay QR] Clean QR extraction failed, falling back to original imageUrl:', err?.message || err);
+        return null;
+    }
 }
 
 /**

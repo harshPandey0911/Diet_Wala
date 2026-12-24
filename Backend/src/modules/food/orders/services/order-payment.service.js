@@ -9,6 +9,7 @@ import {
 import { logger } from '../../../../utils/logger.js';
 import {
   createRazorpayQrCode,
+  extractCleanQrFromUrl,
   fetchRazorpayQrCode,
   fetchRazorpayQrPayments,
   fetchRazorpayPaymentLink,
@@ -216,10 +217,12 @@ export async function createCollectQr(
     amountDue,
   });
 
+  const cleanQr = qr?.image_url ? await extractCleanQrFromUrl(qr.image_url) : null;
+
   return {
     qrId: qr?.id || null,
-    imageUrl: qr?.image_url || null,
-    shortUrl: null,
+    imageUrl: cleanQr?.qrDataUrl || qr?.image_url || null,
+    shortUrl: cleanQr?.qrPayload || null,
     amount: amountDue,
     expiresAt: qr?.close_by ? new Date(qr.close_by * 1000) : null,
   };

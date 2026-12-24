@@ -352,21 +352,25 @@ const PaymentModal = ({ order, otpString, onComplete, onClose }) => {
           >
             <motion.div 
               initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }}
-              className="bg-white w-full max-w-sm rounded-3xl p-5 sm:p-8 flex flex-col items-center text-center shadow-2xl"
+              className="bg-white w-full max-w-sm rounded-3xl p-5 sm:p-8 flex flex-col items-center text-center shadow-2xl max-h-[90vh] overflow-y-auto"
               onClick={e => e.stopPropagation()}
             >
-              <h3 className="text-gray-950 font-bold text-xl mb-2">Scan to Pay</h3>
-              <p className="text-gray-500 text-sm mb-8 font-medium">Order Total: ₹{amountToCollect.toFixed(2)}</p>
+              <h3 className="text-gray-950 font-bold text-xl mb-1">Scan to Pay</h3>
+              <p className="text-gray-500 text-sm mb-6 font-medium">Order Total: ₹{amountToCollect.toFixed(2)}</p>
               
-              <div className="flex flex-col items-center gap-6 bg-gray-50 rounded-3xl border-2 border-gray-100 p-6 mb-8 w-full">
-                 <img 
-                   src={
-                     collectQrImageUrl ||
-                     `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(collectQrLink)}`
-                   }
-                   alt="UPI Payment QR"
-                   className="w-56 h-64 sm:w-64 sm:h-72 object-contain mix-blend-multiply rounded-xl"
-                 />
+              <div className="flex flex-col items-center gap-5 bg-gray-50 rounded-3xl border-2 border-gray-100 p-5 sm:p-6 mb-6 w-full">
+                 <div className="bg-white p-3 rounded-2xl shadow-sm border border-gray-100">
+                   <img 
+                     src={
+                       collectQrImageUrl ||
+                       (collectQrLink
+                         ? `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(collectQrLink)}`
+                         : '')
+                     }
+                     alt="UPI Payment QR"
+                     className="w-56 h-56 sm:w-64 sm:h-64 object-contain"
+                   />
+                 </div>
                  <button 
                     onClick={handleManualCheck}
                     disabled={isSyncing}
