@@ -149,7 +149,7 @@ const sendSmsViaSmsIndiaHub = async (phone, otp) => {
         logger.error(`[SMS] SMSIndiaHub refused SMS for ${maskedPhone}: HTTP ${response.status}, code ${parsed?.ErrorCode || 'none'}`);
         throw new SmsDeliveryError();
     }
-    logger.info(`[SMS] Accepted by SMSIndiaHub for ${maskedPhone}`);
+    logger.info(`[SMS] Accepted by SMSIndiaHub for ${maskedPhone} (JobId: ${parsed.JobId})`);
 };
 
 export const createOrUpdateOtp = async (phone, purpose = 'login') => {
