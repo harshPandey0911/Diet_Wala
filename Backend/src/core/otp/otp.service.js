@@ -3,7 +3,7 @@ import ms from 'ms';
 import { FoodOtp } from './otp.model.js';
 import { config } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
-import { ValidationError } from '../auth/errors.js';
+import { SmsDeliveryError, ValidationError } from '../auth/errors.js';
 import { isTestOtpPhone, TEST_OTP_CODE } from '../auth/testOtpAccounts.js';
 
 /**
@@ -72,83 +72,85 @@ const sendSmsViaMsg91 = async (phone, otp) => {
     }
 };
 
+const SMS_INDIA_HUB_DEFAULT_URL = 'https://cloud.smsindiahub.in';
+// Longer than the relay Worker's own 12s timeout, shorter than the apps' 30s request timeout.
+const SMS_INDIA_HUB_TIMEOUT_MS = 20000;
+
 /**
- * Sends the OTP SMS via SMSIndiaHub (POST https://cloud.smsindiahub.in/api/mt/SendSMS, JSON).
+ * Sends the OTP SMS via SMSIndiaHub (POST /api/mt/SendSMS, JSON) and throws SmsDeliveryError
+ * unless the provider accepted it.
+ * SMS_INDIA_HUB_URL can point at a relay (Cloudflare Worker) when this server cannot reach
+ * SMSIndiaHub directly; without it the request goes straight to cloud.smsindiahub.in.
  * The message must match the DLT-approved template text exactly, otherwise the operator drops it.
- * @param {string} phone - 10-digit mobile number
+ * @param {string} phone - mobile number, with or without country code
  * @param {string} otp
  */
 const sendSmsViaSmsIndiaHub = async (phone, otp) => {
-    try {
-        const { smsIndiaHubApiKey, smsIndiaHubSenderId, smsIndiaHubChannel, smsIndiaHubRoute,
-            smsIndiaHubEntityId, smsIndiaHubTemplateId, smsIndiaHubOtpText } = config;
+    const { smsIndiaHubApiKey, smsIndiaHubSenderId, smsIndiaHubChannel, smsIndiaHubRoute,
+        smsIndiaHubEntityId, smsIndiaHubTemplateId, smsIndiaHubOtpText } = config;
 
-        const missing = [
-            ['SMSINDIAHUB_API_KEY', smsIndiaHubApiKey],
-            ['SMSINDIAHUB_SENDER_ID', smsIndiaHubSenderId],
-            ['SMSINDIAHUB_TEMPLATE_ID', smsIndiaHubTemplateId],
-            ['SMSINDIAHUB_OTP_TEXT', smsIndiaHubOtpText],
-        ].filter(([, value]) => !value).map(([name]) => name);
-        if (missing.length) {
-            logger.error(`[SMS] SMSIndiaHub is not configured, missing: ${missing.join(', ')}`);
-            return;
-        }
+    const missing = [
+        ['SMSINDIAHUB_API_KEY', smsIndiaHubApiKey],
+        ['SMSINDIAHUB_SENDER_ID', smsIndiaHubSenderId],
+        ['SMSINDIAHUB_TEMPLATE_ID', smsIndiaHubTemplateId],
+        ['SMSINDIAHUB_OTP_TEXT', smsIndiaHubOtpText],
+    ].filter(([, value]) => !value).map(([name]) => name);
+    if (missing.length) {
+        logger.error(`[SMS] SMSIndiaHub is not configured, missing: ${missing.join(', ')}`);
+        throw new SmsDeliveryError();
+    }
 
-        const digits = String(phone || '').replace(/\D/g, '');
-        const msisdn = digits.length === 10 ? `91${digits}` : (digits.startsWith('91') ? digits : `91${digits}`);
-        // {app} = brand name variable(s), {otp}/{#var#} = the OTP (a template may hold several variables)
-        const text = String(smsIndiaHubOtpText)
-            .replace(/\{app\}/gi, process.env.SMSINDIAHUB_APP_NAME || 'DietVala')
-            .replace(/\{#var#\}|\{otp\}/gi, otp);
+    const msisdn = `91${String(phone || '').replace(/\D/g, '').slice(-10)}`;
+    const maskedPhone = `******${msisdn.slice(-4)}`;
+    // {app} = brand name variable(s), {otp}/{#var#} = the OTP (a template may hold several variables)
+    const text = String(smsIndiaHubOtpText)
+        .replace(/\{app\}/gi, process.env.SMSINDIAHUB_APP_NAME || 'DietVala')
+        .replace(/\{#var#\}|\{otp\}/gi, otp);
 
-        const body = {
-            Account: {
-                APIKey: smsIndiaHubApiKey,
-                SenderId: smsIndiaHubSenderId,
-                Channel: String(smsIndiaHubChannel),
-                DCS: 0,
-                FlashMessage: 0,
-                ...(smsIndiaHubRoute ? { Route: Number(smsIndiaHubRoute) } : {}),
-                ...(smsIndiaHubEntityId ? { EntityId: smsIndiaHubEntityId } : {}),
+    const body = {
+        Account: {
+            APIKey: smsIndiaHubApiKey,
+            SenderId: smsIndiaHubSenderId,
+            Channel: String(smsIndiaHubChannel),
+            DCS: 0,
+            FlashMessage: 0,
+            ...(smsIndiaHubRoute ? { Route: Number(smsIndiaHubRoute) } : {}),
+            ...(smsIndiaHubEntityId ? { EntityId: smsIndiaHubEntityId } : {}),
+        },
+        Messages: [
+            {
+                Number: msisdn,
+                Text: text,
+                DLTTemplateId: smsIndiaHubTemplateId,
             },
-            Messages: [
-                {
-                    Number: msisdn,
-                    Text: text,
-                    DLTTemplateId: smsIndiaHubTemplateId,
-                },
-            ],
-        };
+        ],
+    };
 
-        logger.info(`[SMS] Sending OTP to ${msisdn} via SMSIndiaHub...`);
-        const response = await fetch('https://cloud.smsindiahub.in/api/mt/SendSMS', {
+    let response;
+    let parsed = null;
+    try {
+        const baseUrl = String(process.env.SMS_INDIA_HUB_URL || '').trim() || SMS_INDIA_HUB_DEFAULT_URL;
+        response = await fetch(new URL('/api/mt/SendSMS', baseUrl), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
+            signal: AbortSignal.timeout(SMS_INDIA_HUB_TIMEOUT_MS),
         });
         const resultText = await response.text();
-
-        let parsed = null;
-        try { parsed = JSON.parse(resultText); } catch (_) { }
-
-        // ErrorCode "000" means accepted; anything else is an error (message in ErrorMessage).
-        if (!response.ok || !parsed || String(parsed.ErrorCode) !== '000') {
-            logger.error(`[SMS] SMSIndiaHub failed for ${msisdn}: HTTP ${response.status} - ${resultText}`);
-            // eslint-disable-next-line no-console
-            console.error(`❌ [SMS ERROR] SMSIndiaHub failed for ${msisdn}: ${parsed?.ErrorMessage || resultText}`);
-        } else {
-            logger.info(`✅ SMS accepted by SMSIndiaHub for ${msisdn} (JobId: ${parsed.JobId})`);
-        }
+        try { parsed = JSON.parse(resultText); } catch (_) { /* plain text means an error */ }
     } catch (error) {
-        logger.error(`Error sending SMS to ${phone} via SMSIndiaHub: ${error.message}`);
-        // Do NOT throw - OTP is already stored in DB; SMS failure should not block the flow
+        // No retry here: after a timeout the SMS may still arrive, and a retry could send two.
+        logger.error(`[SMS] SMSIndiaHub request failed for ${maskedPhone}: ${error.cause?.code || error.name}`);
+        throw new SmsDeliveryError();
     }
-};
 
-const sendOtpSms = (phone, otp) =>
-    config.smsProvider === 'smsindiahub'
-        ? sendSmsViaSmsIndiaHub(phone, otp)
-        : sendSmsViaMsg91(phone, otp);
+    // SMSIndiaHub answers HTTP 200 even when it refuses the SMS; only ErrorCode "000" means accepted.
+    if (!response.ok || String(parsed?.ErrorCode) !== '000') {
+        logger.error(`[SMS] SMSIndiaHub refused SMS for ${maskedPhone}: HTTP ${response.status}, code ${parsed?.ErrorCode || 'none'}`);
+        throw new SmsDeliveryError();
+    }
+    logger.info(`[SMS] Accepted by SMSIndiaHub for ${maskedPhone}`);
+};
 
 export const createOrUpdateOtp = async (phone, purpose = 'login') => {
     const existing = await FoodOtp.findOne({ phone, purpose }).select('+otpHash +otp');
@@ -218,11 +220,22 @@ export const createOrUpdateOtp = async (phone, purpose = 'login') => {
 
     // Only send SMS if not in default OTP mode
     if (!isDefaultOtpPhone(phone)) {
-        // The OTP is already persisted, so the login UI should not be held up by
-        // a slow SMS-provider response. Delivery continues in the background.
-        void sendOtpSms(phone, otp).catch((error) => {
-            logger.error(`Background OTP SMS failed for ${phone}: ${error.message}`);
-        });
+        if (config.smsProvider === 'smsindiahub') {
+            try {
+                await sendSmsViaSmsIndiaHub(phone, otp);
+            } catch (error) {
+                // Lift the 60s resend cooldown so the user can try again straight away.
+                // requestCount is kept, so the overall rate limit still applies.
+                await FoodOtp.updateOne(
+                    { phone, purpose },
+                    { lastRequestAt: new Date(now.getTime() - 60 * 1000) }
+                ).catch(() => logger.error('[OTP] Could not reset the resend cooldown'));
+                throw error;
+            }
+        } else {
+            // MSG91 logs its own failures and never throws; delivery continues in the background.
+            void sendSmsViaMsg91(phone, otp);
+        }
     }
 
     return otp;

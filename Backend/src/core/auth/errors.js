@@ -14,6 +14,14 @@ export class AuthError extends Error {
     }
 }
 
+export class SmsDeliveryError extends Error {
+    constructor(message = 'We could not send the OTP. Please try again.') {
+        super(message);
+        this.name = 'SmsDeliveryError';
+        this.statusCode = 503;
+    }
+}
+
 export class ForbiddenError extends Error {
     constructor(message) {
         super(message);
